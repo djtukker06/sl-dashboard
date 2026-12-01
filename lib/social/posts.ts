@@ -17,6 +17,7 @@ import {
   isStatus,
   parsePost
 } from './kern';
+import { INTREKKEN_MISLUKT, planBijMeta, trekInBijMeta } from './fb-planning';
 import { MediaFout, bekijkUrls, bestandsGrootte, nieuwMediaPad, uploadUrl, verwijderBestanden } from './media';
 import { alleenNotities, isDatum, samenvoegen, statussenVoorFilter, volgendeDag } from './weergave';
 import {
@@ -125,7 +126,7 @@ export async function leesJson(request: Request): Promise<Record<string, unknown
 
 const POST_KOLOMMEN =
   'id,status,soort,titel,verborgen,caption,eerste_reactie,hashtags,hashtags_plek,locatie_id,locatie_naam,gebruikers_tags,collaborators,gepland_op,geplaatst_op,notities,bron,aangemaakt_door,aangemaakt_op,gewijzigd_op';
-const KANAAL_KOLOMMEN = 'id,post_id,account_id,status,caption_eigen,extern_post_id,permalink,fout,pogingen,volgende_poging_op,geplaatst_op,beeld_url';
+const KANAAL_KOLOMMEN = 'id,post_id,account_id,status,caption_eigen,extern_post_id,permalink,fout,pogingen,volgende_poging_op,geplaatst_op,beeld_url,meta_gepland_id';
 export const ACCOUNT_KOLOMMEN = 'id,platform,extern_id,naam,gebruikersnaam,afbeelding_url,page_id,token_verloopt_op,gekoppeld_op,laatst_gesynct_op,fout,actief';
 const MEDIA_KOLOMMEN = 'id,post_id,volgorde,pad,type,mime,breedte,hoogte,duur_sec,alt_tekst,grootte';
 
@@ -217,7 +218,8 @@ export async function naarDtos(service: SupabaseClient, posts: SocialPostRij[], 
           pogingen: k.pogingen,
           volgende_poging_op: k.volgende_poging_op,
           geplaatst_op: k.geplaatst_op,
-          beeld_url: k.beeld_url ?? null
+          beeld_url: k.beeld_url ?? null,
+          bij_meta_ingepland: !!k.meta_gepland_id && k.status === 'ingepland'
         };
       }),
       media: media
@@ -369,6 +371,9 @@ async function zetKanalen(service: SupabaseClient, postId: string, g: GeldigePos
   if (error) throw dbFout(error);
   const weg = (bestaand ?? []).filter((k) => !nieuw.has(k.account_id as string)).map((k) => k.id as string);
   if (weg.length) {
+    // Een kanaal dat eruit gaat, eerst bij Facebook intrekken (anders plaatst Facebook hem toch).
+    const mislukt = await trekInBijMeta(service, postId, weg);
+    if (mislukt.length) throw new SocialFout(502, INTREKKEN_MISLUKT(mislukt), { code: 'meta' });
     const { error: e } = await service.from('social_post_kanalen').delete().in('id', weg);
     if (e) throw dbFout(e);
   }
@@ -401,7 +406,8 @@ export async function maakPost(service: SupabaseClient, lid: Teamlid, invoer: un
   if (error) throw dbFout(error);
   const id = data.id as string;
   await zetKanalen(service, id, r.post);
-  return { post: await moetPost(service, id), waarschuwingen: r.waarschuwingen };
+  const meta = await planBijMeta(service, id);
+  return { post: await moetPost(service, id), waarschuwingen: [...r.waarschuwingen, ...meta] };
 }
 
 /**
@@ -436,7 +442,8 @@ export async function wijzigPost(service: SupabaseClient, id: string, body: Reco
   if (error) throw dbFout(error);
   if (!data?.length) throw new SocialFout(409, 'De post wordt op dit moment geplaatst; probeer het zo opnieuw.', { code: 'bezig' });
   await zetKanalen(service, id, r.post);
-  return { post: await moetPost(service, id), waarschuwingen: r.waarschuwingen };
+  const meta = await planBijMeta(service, id);
+  return { post: await moetPost(service, id), waarschuwingen: [...r.waarschuwingen, ...meta] };
 }
 
 /**
@@ -448,6 +455,10 @@ export async function wijzigPost(service: SupabaseClient, id: string, body: Reco
 export async function verwijderPost(service: SupabaseClient, id: string, definitief: boolean): Promise<{ geannuleerd: boolean; post?: PostDto }> {
   const bestaand = await moetPost(service, id);
   if (bestaand.status === 'bezig') throw new SocialFout(409, 'De post wordt op dit moment geplaatst en kan nu niet weg.', { code: 'bezig' });
+
+  // Eerst bij Facebook intrekken: lukt dat niet, dan blijft alles zoals het was.
+  const mislukt = await trekInBijMeta(service, id);
+  if (mislukt.length) throw new SocialFout(502, INTREKKEN_MISLUKT(mislukt), { code: 'meta' });
 
   if (bestaand.status === 'ingepland' && !definitief) {
     const { data, error } = await service
@@ -509,6 +520,9 @@ export async function klaarVoorNu(service: SupabaseClient, id: string): Promise<
   if (error) throw dbFout(error);
   if (!data?.length) throw new SocialFout(409, 'De post wordt op dit moment al geplaatst.', { code: 'bezig' });
   await zetKanalen(service, id, post);
+  // Het tijdstip is nu: een bij Facebook ingeplande versie wordt ingetrokken (planBijMeta), zodat
+  // plaatsPost hem meteen plaatst en hij er niet twee keer komt.
+  await planBijMeta(service, id);
 }
 
 // ---------------------------------------------------------------------------------
@@ -567,8 +581,8 @@ export async function wijzigMedia(service: SupabaseClient, postId: string, body:
       const { error } = await service.from('social_media').update({ volgorde: i }).eq('id', mediaId).eq('post_id', postId);
       if (error) throw dbFout(error);
     }
-    await raakAan(service, postId);
-    return { post: await moetPost(service, postId), waarschuwingen: [] };
+    const meta = await raakAan(service, postId);
+    return { post: await moetPost(service, postId), waarschuwingen: meta };
   }
 
   if (typeof body.media_id === 'string') {
@@ -578,8 +592,8 @@ export async function wijzigMedia(service: SupabaseClient, postId: string, body:
     if ([...alt].length > MAX_ALT_TEKST) throw new SocialFout(400, `De alt-tekst is te lang (max. ${MAX_ALT_TEKST} tekens).`);
     const { error } = await service.from('social_media').update({ alt_tekst: alt }).eq('id', m.id);
     if (error) throw dbFout(error);
-    await raakAan(service, postId);
-    return { post: await moetPost(service, postId), waarschuwingen: [] };
+    const meta = await raakAan(service, postId);
+    return { post: await moetPost(service, postId), waarschuwingen: meta };
   }
 
   // Aanmelden na de upload.
@@ -609,7 +623,7 @@ export async function wijzigMedia(service: SupabaseClient, postId: string, body:
   const volgorde = bestaand.length ? Math.max(...bestaand.map((m) => m.volgorde)) + 1 : 0;
   const { error } = await service.from('social_media').insert({ post_id: postId, pad, volgorde, alt_tekst: alt, ...meta });
   if (error) throw dbFout(error);
-  await raakAan(service, postId);
+  const bijMeta = await raakAan(service, postId);
 
   // De controle per bestand geeft hier alleen waarschuwingen: bij een concept mag de soort of
   // het kanaal nog veranderen. Inplannen controleert alles opnieuw (parsePost).
@@ -617,7 +631,7 @@ export async function wijzigMedia(service: SupabaseClient, postId: string, body:
   const accounts = await parseAccounts(service);
   const platforms = (kanalen ?? []).map((k) => accounts.find((a) => a.id === k.account_id)?.platform).filter((p): p is Platform => !!p);
   const c = controleerBestand(meta, post.soort, platforms);
-  return { post: await moetPost(service, postId), waarschuwingen: [...c.fouten, ...c.waarschuwingen] };
+  return { post: await moetPost(service, postId), waarschuwingen: [...c.fouten, ...c.waarschuwingen, ...bijMeta] };
 }
 
 /** DELETE /api/social/media/[id]: bestand weg uit de post en uit Storage. */
@@ -638,7 +652,7 @@ export async function verwijderMedia(service: SupabaseClient, mediaId: string): 
  * reel-container (of vooraf geüploade Facebook-video) vergeten, want die hoort bij het oude
  * bestand. De cron maakt hem dan opnieuw. Kanalen die nu 'bezig' zijn blijven ongemoeid.
  */
-async function raakAan(service: SupabaseClient, postId: string): Promise<void> {
+async function raakAan(service: SupabaseClient, postId: string): Promise<string[]> {
   const { error } = await service.from('social_posts').update({ gewijzigd_op: new Date().toISOString() }).eq('id', postId).in('status', BEWERKBAAR);
   if (error) throw dbFout(error);
   const { error: e } = await service
@@ -648,6 +662,8 @@ async function raakAan(service: SupabaseClient, postId: string): Promise<void> {
     .in('status', BEWERKBAAR)
     .not('container_id', 'is', null);
   if (e) throw dbFout(e);
+  // Een bij Facebook ingeplande versie hoort bij de oude bestanden: opnieuw inplannen.
+  return planBijMeta(service, postId);
 }
 
 // ---------------------------------------------------------------------------------

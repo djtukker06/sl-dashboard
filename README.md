@@ -973,6 +973,7 @@ het plaatsen en de cijfers niet. Vóór migratie 0041 tonen alle schermen een me
    Daarna `supabase/UITVOEREN_0042.sql` (eigen titel per post; alle regels `ok`).
    Daarna `supabase/UITVOEREN_0043.sql` (beeld van geplaatste posts uit Meta; alle regels `ok`).
    Daarna `supabase/UITVOEREN_0044.sql` (posts verbergen in het overzicht; alle regels `ok`).
+   Daarna `supabase/UITVOEREN_0045.sql` (Facebook-posts bij Facebook zelf inplannen; alle regels `ok`).
 2. Daarna `supabase/UITVOEREN_0041_cron.sql`, zie stap 3 hieronder.
 
 **Omgevingsvariabelen** (Vercel Production + Preview en `.env.local`; zie ook de tabel bij
@@ -1040,16 +1041,25 @@ Een page token verloopt niet, maar Meta vraagt na 90 dagen zonder login opnieuw 
 toestemming ("data access"). De sync controleert elk token (`debug_token`) en zet bij het
 account `verloopt_binnenkort` (7 dagen vooraf) of `opnieuw_koppelen`; het scherm toont dat.
 
-**3. Stipt op tijd: pg_cron** (één keer, na `UITVOEREN_0041.sql`)
+**3. Stipt op tijd: bij Facebook zelf, en pg_cron** (één keer, na `UITVOEREN_0041.sql`)
 
-Vercel Hobby draait een cron maar één keer per dag. Daarom roept Supabase zelf elke 5
-minuten `GET /api/cron/social` aan (met `Authorization: Bearer <CRON_SECRET>`):
+Facebook-posts (tekst, foto, meerdere foto's) worden bij het inplannen meteen bij Facebook
+zelf ingepland (`published=false` + `scheduled_publish_time`, `lib/social/fb-planning.ts`,
+migratie 0045). Ze staan dus tot op de seconde op tijd online, ook als de planner stilligt.
+Dat kan als het tijdstip 10 minuten tot 74 dagen vooruit ligt; wijzigen, annuleren,
+verwijderen en "Nu plaatsen" trekken de versie bij Facebook in (en plannen zo nodig opnieuw in).
+Na het tijdstip bevestigt de planner (of het openen van de lijst) dat hij er staat en slaat de
+link op. In Meta Business Suite zie je ze bij Geplande posts.
+
+Instagram kan dit via de API niet (alleen "nu plaatsen"), net als Facebook-reels. Die plaatst
+de planner. Vercel Hobby draait een cron maar één keer per dag; daarom roept Supabase zelf
+elke minuut `GET /api/cron/social` aan (met `Authorization: Bearer <CRON_SECRET>`):
 
 1. Open `supabase/UITVOEREN_0041_cron.sql`, vervang `PLAATS_HIER_JE_CRON_SECRET` door de
    waarde van `CRON_SECRET` en `https://JOUW-DOMEIN` door het adres van de backoffice.
 2. Plak het in de **SQL Editor** van Supabase en voer het uit (alle regels "ok"). Het secret
    en het adres staan daarna versleuteld in **Vault**; sla het ingevulde bestand niet op in git.
-3. Na ~5 minuten: `select status_code, left(content::text, 200) from net._http_response
+3. Na ~1 minuut: `select status_code, left(content::text, 200) from net._http_response
    order by created desc limit 5;` moet `200` en `"ok":true` geven.
 
 Elke run (`lib/social/plaatsen.ts`, `verwerkSocialCron`):
@@ -1058,8 +1068,10 @@ Elke run (`lib/social/plaatsen.ts`, `verwerkSocialCron`):
 - maakt voor reels die binnen 15 minuten moeten de container al aan (Instagram) of laat de
   video al uploaden (Facebook), zodat Meta hem op tijd verwerkt heeft;
 - plaatst alles waarvan het tijdstip is aangebroken (een run die net vóór het tijdstip
-  begint, neemt hem al mee) en kanalen waarvan de herkansing aan de beurt is. Een post van
-  19:30 staat er dus uiterlijk ~19:35 (een reel soms een paar minuten later);
+  begint, neemt hem al mee; hooguit 5 seconden te vroeg) en kanalen waarvan de herkansing aan
+  de beurt is. Een Instagram-post van 19:30 staat er dus rond 19:30–19:31 (een reel soms een
+  paar minuten later). Kanalen die bij Facebook zelf zijn ingepland slaat hij over; die worden
+  alleen bevestigd;
 - haalt eens per 6 uur per account de posts (ook die buiten het dashboard zijn geplaatst,
   als bron "extern") en de cijfers op, en controleert de tokens.
 
@@ -1308,7 +1320,7 @@ sinds Klanten & projecten de nieuwe klantpagina (met een link naar de facturen v
 | `/api/cron/dagelijks`, `/api/cron/bestanden` | Nachtelijke taken (Vercel Cron, GitHub Actions): alleen met `Authorization: Bearer <CRON_SECRET>` (401 zonder of fout, 503 als het secret niet is ingesteld) |
 | `/social`, `/social/nieuw`, `/social/<id>`, `/social/analytics`, `/social/koppelingen` | Social: overzicht (`?status=`), editor, analytics en koppelingen (`?gekoppeld=<n>` / `?fout=<code>` na het koppelen) |
 | `/api/social/…` | Social-API (teamlid): `posts` (GET `?status=&kanaal=&van=&tot=`, POST), `posts/<id>` (GET/PATCH/DELETE, `?definitief=1`), `posts/<id>/nu`, `posts/<id>/media`, `media/upload-url`, `media/<id>`, `inzichten?van=&tot=`, `accounts`, `accounts/<id>` (DELETE = ontkoppelen), `meta/start`, `meta/callback`, `sync` (503 met de migratiemelding vóór 0041) |
-| `/api/cron/social` | De social-planner: elke 5 minuten via Supabase pg_cron (`UITVOEREN_0041_cron.sql`), alleen met `Authorization: Bearer <CRON_SECRET>` |
+| `/api/cron/social` | De social-planner: elke minuut via Supabase pg_cron (`UITVOEREN_0041_cron.sql`), alleen met `Authorization: Bearer <CRON_SECRET>` |
 
 **Beveiliging.** Alles behalve `/login`, `/wachtwoord-vergeten`, `/geen-toegang`, `/auth/*`,
 de logo's, de shell-bestanden en de cron-routes (eigen geheim) zit achter de login, het

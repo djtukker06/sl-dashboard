@@ -1,12 +1,13 @@
 -- ============================================================================
--- Studio Levant-backoffice — social: elke 5 minuten de planner aanroepen
+-- Studio Levant-backoffice — social: elke minuut de planner aanroepen
 -- (bij migratie 0041; voer eerst UITVOEREN_0041.sql uit)
 -- ============================================================================
 --
--- Vercel Hobby kan een cron maar 1× per dag draaien; ingeplande posts moeten stipt op tijd
--- (hooguit 5–10 minuten later). Daarom roept Supabase zelf elke 5 minuten
+-- Vercel Hobby kan een cron maar 1× per dag draaien; ingeplande posts moeten stipt op tijd.
+-- Facebook-posts (tekst en foto's) plant het dashboard al bij Facebook zelf in; Instagram kan
+-- dat via de API niet, die (en Facebook-reels) plaatst de planner. Daarom roept Supabase elke minuut
 -- GET <SITE_URL>/api/cron/social aan, met "Authorization: Bearer <CRON_SECRET>":
---   pg_cron  plant de taak ('*/5 * * * *');
+--   pg_cron  plant de taak ('* * * * *');
 --   pg_net   doet het HTTP-verzoek (asynchroon, de database wacht er niet op);
 --   Vault    bewaart het CRON_SECRET en het adres versleuteld (niet leesbaar voor de app:
 --            vault.decrypted_secrets is alleen voor postgres/service-role).
@@ -58,7 +59,7 @@ end $$;
 -- (de route mag 300 s duren); pg_net wacht asynchroon, er blijft niets hangen.
 select cron.schedule(
   'sl-social-planner',
-  '*/5 * * * *',
+  '* * * * *',
   $job$
     select net.http_get(
       url := (select decrypted_secret from vault.decrypted_secrets where name = 'sl_site_url') || '/api/cron/social',
@@ -89,8 +90,8 @@ union all
 select 'geheimen in Vault',
        case when (select count(*) from vault.secrets where name in ('sl_cron_secret', 'sl_site_url')) = 2 then 'ok' else 'ontbreekt' end
 union all
-select 'taak elke 5 minuten',
-       case when exists (select 1 from cron.job where jobname = 'sl-social-planner' and schedule = '*/5 * * * *' and active) then 'ok' else 'ontbreekt' end;
+select 'taak elke minuut',
+       case when exists (select 1 from cron.job where jobname = 'sl-social-planner' and schedule = '* * * * *' and active) then 'ok' else 'ontbreekt' end;
 
 -- Na ~5 minuten nakijken of het werkt (status_code 200 en "ok":true):
 --   select id, status_code, left(content::text, 200) as antwoord, created

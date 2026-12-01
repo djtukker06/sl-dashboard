@@ -534,13 +534,14 @@ export function parsePost(invoer: unknown, opties: ParseOpties): ParseUitkomst {
 // Wanneer aan de beurt, herkansingen
 // ---------------------------------------------------------------------------------
 
-/** De cron draait elke 5 minuten (pg_cron). */
-export const CRON_INTERVAL_MIN = 5;
+/** De cron draait elke minuut (pg_cron). */
+export const CRON_INTERVAL_MIN = 1;
 /**
  * Een post mag zoveel ms vóór zijn tijdstip mee in een run, zodat een run die net vóór de
- * minuut start (19:29:59) een post van 19:30 niet 5 minuten laat liggen.
+ * minuut start (19:29:59) een post van 19:30 niet een minuut laat liggen. Klein, want
+ * eerder dan het tijdstip online is niet de bedoeling.
  */
-export const VOORUIT_MARGE_MS = 60_000;
+export const VOORUIT_MARGE_MS = 5_000;
 /** Reels: de container zoveel minuten vooraf aanmaken (Meta moet de video verwerken). */
 export const REEL_VOORBEREIDING_MIN = 15;
 /** Is een post meer dan zoveel uur over tijd (cron lag stil), dan niet meer vanzelf plaatsen. */

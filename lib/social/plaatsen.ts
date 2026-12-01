@@ -1,6 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { tabelOntbreekt } from '@/lib/db/ontbreekt';
+import { kolomOntbreekt, tabelOntbreekt } from '@/lib/db/ontbreekt';
 import { logFout, logWaarschuwing } from '@/lib/log';
 import {
   captionSamenstellen,
@@ -37,17 +37,23 @@ import { MIGRATIE_MELDING, type PlaatsResultaat, type PostStatus, type SocialAcc
 
 // Automatisch plaatsen op Instagram en Facebook (migratie 0041).
 //
-// Stipt op tijd: pg_cron roept elke 5 minuten /api/cron/social aan (UITVOEREN_0041_cron.sql),
-// en `verwerkSocialCron` doet dan, in deze volgorde (het tijdkritische eerst):
+// Facebook (tekst, foto, meerdere foto's) wordt bij het inplannen al bij Meta zelf ingepland
+// (fb-planning.ts, migratie 0045): die staan precies op tijd online. Zo'n kanaal slaat de
+// planner over; na het tijdstip bevestigt `bevestigMetaGepland` alleen dat hij er staat.
+//
+// De rest (Instagram, Facebook-reels, Facebook binnen 10 minuten): pg_cron roept elke minuut
+// /api/cron/social aan (UITVOEREN_0041_cron.sql), en `verwerkSocialCron` doet dan, in deze
+// volgorde (het tijdkritische eerst):
 //   1. onderbroken runs opruimen: een post die al >15 min op 'bezig' staat (functie viel
 //      om) → die kanalen 'mislukt' met een duidelijke melding. Nooit blind opnieuw: misschien
 //      staat hij al online, en dubbel plaatsen is erger dan een melding;
 //   2. reels voorbereiden: REEL_VOORBEREIDING_MIN minuten vóór het tijdstip de container
 //      aanmaken (Instagram) of de video laten uploaden (Facebook), zodat Meta de video al
 //      heeft verwerkt als hij geplaatst moet worden;
-//   3. plaatsen: alles wat aan de beurt is (isAanDeBeurt) en kanalen waarvan de herkansing
+//   3. bij Meta ingeplande Facebook-posts waarvan het tijdstip voorbij is: bevestigen;
+//   4. plaatsen: alles wat aan de beurt is (isAanDeBeurt) en kanalen waarvan de herkansing
 //      (volgende_poging_op) is verstreken;
-//   4. eens per ~6 uur per account: externe posts, inzichten en de tokencontrole (sync.ts).
+//   5. eens per ~6 uur per account: externe posts, inzichten en de tokencontrole (sync.ts).
 //
 // Nooit dubbel: een post wordt eerst geclaimd met een conditionele update (status
 // 'ingepland' → 'bezig', alleen als hij nog 'ingepland' was) en daarna elk kanaal apart
@@ -60,7 +66,8 @@ import { MIGRATIE_MELDING, type PlaatsResultaat, type PostStatus, type SocialAcc
 
 const POST_KOLOMMEN =
   'id,status,soort,titel,verborgen,caption,eerste_reactie,hashtags,hashtags_plek,locatie_id,locatie_naam,gebruikers_tags,collaborators,gepland_op,geplaatst_op,notities,bron,aangemaakt_door,aangemaakt_op,gewijzigd_op';
-const KANAAL_KOLOMMEN = 'id,post_id,account_id,status,caption_eigen,container_id,extern_post_id,permalink,fout,pogingen,volgende_poging_op,geplaatst_op';
+const KANAAL_KOLOMMEN =
+  'id,post_id,account_id,status,caption_eigen,container_id,extern_post_id,permalink,fout,pogingen,volgende_poging_op,geplaatst_op,meta_gepland_id,meta_gepland_sleutel';
 const MEDIA_KOLOMMEN = 'id,post_id,volgorde,pad,type,mime,breedte,hoogte,duur_sec,alt_tekst,grootte,aangemaakt_op';
 
 /** Zo lang mag een post op 'bezig' staan voordat hij als onderbroken geldt. */
@@ -158,8 +165,16 @@ async function plaatsIntern(ctx: Ctx, postId: string, handmatig: boolean): Promi
     const accounts = await accountsMetIds(service, kanalen.map((x) => x.account_id));
 
     // 2. Welke kanalen nu? Handmatig: alles wat nog niet geplaatst is. Cron: ingepland en de
-    //    herkansing (als die er is) is aangebroken.
-    const aanDeBeurt = kanalen.filter((x) =>
+    //    herkansing (als die er is) is aangebroken. Nooit een kanaal dat Facebook zelf al heeft
+    //    ingepland (dan zou hij er twee keer komen); "Nu plaatsen" haalt dat eerst weg
+    //    (klaarVoorNu → planBijMeta), lukte dat niet, dan staat hij hier nog.
+    for (const x of kanalen) {
+      if (handmatig && x.meta_gepland_id && x.status !== 'geplaatst') {
+        const a = accounts.get(x.account_id);
+        uit.fouten.push(`${a ? accountLabel(a) : 'Facebook'}: staat al bij Facebook ingepland; die kon niet worden ingetrokken. Probeer het zo opnieuw.`);
+      }
+    }
+    const aanDeBeurt = kanalen.filter((x) => !x.meta_gepland_id).filter((x) =>
       handmatig
         ? x.status === 'concept' || x.status === 'ingepland' || x.status === 'mislukt'
         : (x.status === 'ingepland' || x.status === 'concept') && (!x.volgende_poging_op || new Date(x.volgende_poging_op).getTime() <= nu.getTime())
@@ -169,7 +184,7 @@ async function plaatsIntern(ctx: Ctx, postId: string, handmatig: boolean): Promi
       const account = accounts.get(kanaal.account_id);
       const naam = account ? accountLabel(account) : 'Onbekend account';
       if (tijdOver(ctx) < 20_000) {
-        // Geen tijd meer in deze run: de volgende run (5 min) pakt hem op.
+        // Geen tijd meer in deze run: de volgende run pakt hem op.
         if (!handmatig) continue;
         uit.fouten.push(`${naam}: niet geplaatst (geen tijd meer); probeer het zo opnieuw.`);
         continue;
@@ -216,7 +231,7 @@ function accountLabel(a: SocialAccountRij): string {
 }
 
 /** De post-status opnieuw uit de kanalen; geplaatst_op = het eerste geplaatste kanaal. */
-async function werkPostStatusBij(service: SupabaseClient, postId: string): Promise<PostStatus> {
+export async function werkPostStatusBij(service: SupabaseClient, postId: string): Promise<PostStatus> {
   const { data, error } = await service.from('social_post_kanalen').select('status,geplaatst_op').eq('post_id', postId);
   if (error) {
     logFout('[social] kanalen lezen', error);
@@ -284,16 +299,7 @@ async function plaatsKanaal(
         ? await plaatsInstagram(ctx, account, token, post, metaMedia, caption, kanaal, stand)
         : await plaatsFacebook(ctx, account, token, post, metaMedia, caption, kanaal, stand);
 
-    let waarschuwing: string | null = null;
-    if (eersteReactie) {
-      try {
-        await graph(token, `/${g.externId}/comments`, { methode: 'POST', params: { message: eersteReactie } });
-      } catch (e) {
-        const m = e instanceof MetaFout ? e.message : 'onbekende fout';
-        if (e instanceof MetaFout) logWaarschuwing('[social] eerste reactie', e.detail);
-        waarschuwing = `Geplaatst, maar de eerste reactie lukte niet (${m}) Plaats hem zelf in de app.`;
-      }
-    }
+    const waarschuwing = await plaatsEersteReactie(token, g.externId, eersteReactie);
     await slaGeplaatstOp(service, kanaal, account.id, g, waarschuwing, stand.containerId);
     return { ok: true, waarschuwing };
   } catch (e) {
@@ -301,7 +307,20 @@ async function plaatsKanaal(
   }
 }
 
-async function mediaVoorMeta(service: SupabaseClient, media: SocialMediaRij[]): Promise<MediaVoorMeta[]> {
+/** De eerste reactie onder een (net) geplaatste post; geeft een waarschuwing als het niet lukt. */
+async function plaatsEersteReactie(token: string, externId: string, eersteReactie: string | null): Promise<string | null> {
+  if (!eersteReactie) return null;
+  try {
+    await graph(token, `/${externId}/comments`, { methode: 'POST', params: { message: eersteReactie } });
+    return null;
+  } catch (e) {
+    const m = e instanceof MetaFout ? e.message : 'onbekende fout';
+    if (e instanceof MetaFout) logWaarschuwing('[social] eerste reactie', e.detail);
+    return `Geplaatst, maar de eerste reactie lukte niet (${m}) Plaats hem zelf in de app.`;
+  }
+}
+
+export async function mediaVoorMeta(service: SupabaseClient, media: SocialMediaRij[]): Promise<MediaVoorMeta[]> {
   const uit: MediaVoorMeta[] = [];
   for (const m of media) {
     try {
@@ -319,16 +338,19 @@ async function slaGeplaatstOp(
   accountId: string,
   g: Geplaatst,
   waarschuwing: string | null,
-  containerId: string | null
+  containerId: string | null,
+  geplaatstOp: string = new Date().toISOString()
 ): Promise<void> {
   const velden = {
     status: 'geplaatst',
     extern_post_id: g.externId.slice(0, 100),
     permalink: g.permalink?.slice(0, 2000) ?? null,
-    geplaatst_op: new Date().toISOString(),
+    geplaatst_op: geplaatstOp,
     fout: waarschuwing ? waarschuwing.slice(0, 1000) : null,
     volgende_poging_op: null,
-    container_id: containerId
+    container_id: containerId,
+    meta_gepland_id: null,
+    meta_gepland_sleutel: null
   };
   let u = await service.from('social_post_kanalen').update(velden).eq('id', kanaal.id);
   if (u.error && (u.error as { code?: string }).code === '23505') {
@@ -475,7 +497,7 @@ async function plaatsInstagram(
 // Facebook
 // ---------------------------------------------------------------------------------
 
-const fbLink = (l: string | null | undefined) => (!l ? null : l.startsWith('http') ? l : `https://www.facebook.com${l.startsWith('/') ? '' : '/'}${l}`);
+export const fbLink = (l: string | null | undefined) => (!l ? null : l.startsWith('http') ? l : `https://www.facebook.com${l.startsWith('/') ? '' : '/'}${l}`);
 
 async function fbPermalink(token: string, id: string): Promise<string | null> {
   try {
@@ -654,9 +676,103 @@ async function markeerTeLaat(ctx: Ctx, post: SocialPostRij): Promise<boolean> {
       volgende_poging_op: null
     })
     .eq('post_id', post.id)
-    .in('status', ['ingepland', 'concept']);
+    .in('status', ['ingepland', 'concept'])
+    .is('meta_gepland_id', null); // bij Facebook ingepland: die staat er gewoon (bevestigMetaGepland)
   await werkPostStatusBij(service, post.id);
   return true;
+}
+
+// ---------------------------------------------------------------------------------
+// Bij Facebook ingeplande posts bevestigen
+// ---------------------------------------------------------------------------------
+
+/** Zo lang na het tijdstip wachten we tot Facebook hem echt geplaatst heeft. */
+const META_GEDULD_MIN = 30;
+
+/**
+ * Kanalen die Facebook zelf heeft ingepland en waarvan het tijdstip voorbij is: vragen of
+ * hij er staat en hem dan als geplaatst opslaan (met link en eerste reactie). Draait in de
+ * cron én bij het openen van de lijst, zodat de status ook zonder planner klopt.
+ */
+export async function bevestigMetaGepland(service: SupabaseClient, nu: Date, opties: { max?: number; deadline?: number } = {}): Promise<number> {
+  if (!ingericht()) return 0;
+  const deadline = opties.deadline ?? Date.now() + 30_000;
+  const k = await service.from('social_post_kanalen').select(KANAAL_KOLOMMEN).not('meta_gepland_id', 'is', null).eq('status', 'ingepland').limit(100);
+  if (k.error) {
+    if (kolomOntbreekt(k.error)) return 0;
+    throw k.error;
+  }
+  const kanalen = (k.data ?? []) as SocialPostKanaalRij[];
+  if (!kanalen.length) return 0;
+  const p = await service.from('social_posts').select(POST_KOLOMMEN).in('id', [...new Set(kanalen.map((x) => x.post_id))]).lte('gepland_op', nu.toISOString());
+  if (p.error) throw p.error;
+  const posts = new Map(((p.data ?? []) as SocialPostRij[]).map((x) => [x.id, x]));
+  const aanDeBeurt = kanalen.filter((x) => posts.has(x.post_id)).slice(0, opties.max ?? 20);
+  if (!aanDeBeurt.length) return 0;
+  const accounts = await accountsMetIds(service, aanDeBeurt.map((x) => x.account_id));
+
+  let klaar = 0;
+  for (const kanaal of aanDeBeurt) {
+    if (Date.now() > deadline - 5_000) break;
+    const post = posts.get(kanaal.post_id)!;
+    if (post.status === 'bezig' || post.status === 'concept' || post.status === 'geplaatst') continue;
+    // Claimen zoals bij het plaatsen: eerst de post, dan het kanaal (nooit twee tegelijk).
+    const claim = await service.from('social_posts').update({ status: 'bezig', gewijzigd_op: nu.toISOString() }).eq('id', post.id).eq('status', post.status).select('id').maybeSingle();
+    if (claim.error || !claim.data) continue;
+    try {
+      const kc = await service.from('social_post_kanalen').update({ status: 'bezig' }).eq('id', kanaal.id).eq('status', 'ingepland').not('meta_gepland_id', 'is', null).select('id').maybeSingle();
+      if (kc.error || !kc.data) continue;
+      const account = accounts.get(kanaal.account_id) ?? null;
+      const token = account ? tokenVan(account) : null;
+      const terug = (velden: Record<string, unknown> = {}) => service.from('social_post_kanalen').update({ status: 'ingepland', ...velden }).eq('id', kanaal.id);
+      if (!account || !token) {
+        // Zonder token kunnen we het niet nagaan; Facebook plaatst hem wel. Later opnieuw kijken.
+        await terug({ fout: 'Staat bij Facebook ingepland; controleren lukt pas als het account weer gekoppeld is.' });
+        continue;
+      }
+      const id = kanaal.meta_gepland_id!;
+      try {
+        const info = await graph<{ is_published?: boolean; permalink_url?: string }>(token, `/${id}`, { params: { fields: 'is_published,permalink_url' } });
+        if (info.is_published) {
+          const { eersteReactie } = captionSamenstellen(post, kanaal.caption_eigen);
+          const waarschuwing = await plaatsEersteReactie(token, id, eersteReactie);
+          await slaGeplaatstOp(service, kanaal, account.id, { externId: id, permalink: fbLink(info.permalink_url) }, waarschuwing, null, post.gepland_op ?? nu.toISOString());
+          klaar++;
+        } else if (post.gepland_op && nu.getTime() - new Date(post.gepland_op).getTime() > META_GEDULD_MIN * 60_000) {
+          // Intrekken, zodat "Opnieuw proberen" hem niet dubbel zet.
+          const weg = await graph(token, `/${id}`, { methode: 'DELETE' }).then(() => true, () => false);
+          await service
+            .from('social_post_kanalen')
+            .update({
+              status: 'mislukt',
+              ...(weg ? { meta_gepland_id: null, meta_gepland_sleutel: null } : {}),
+              fout: weg
+                ? 'Facebook heeft de ingeplande post niet op tijd geplaatst. Plaats hem opnieuw.'
+                : 'Facebook heeft de ingeplande post niet op tijd geplaatst. Kijk in Meta Business Suite bij Geplande posts.'
+            })
+            .eq('id', kanaal.id);
+        } else {
+          await terug();
+        }
+      } catch (e) {
+        if (e instanceof MetaFout && e.blijvend && e.soort !== 'opnieuw_koppelen' && e.soort !== 'geen_rechten') {
+          // Niet (meer) te vinden: bv. in Business Suite verwijderd.
+          logWaarschuwing('[social] ingeplande Facebook-post', e.detail);
+          await service
+            .from('social_post_kanalen')
+            .update({ status: 'mislukt', meta_gepland_id: null, meta_gepland_sleutel: null, fout: 'De ingeplande post staat niet meer bij Facebook (verwijderd in Business Suite?). Plaats hem opnieuw.' })
+            .eq('id', kanaal.id);
+        } else {
+          if (e instanceof MetaFout) logWaarschuwing('[social] ingeplande Facebook-post', e.detail);
+          else logFout('[social] ingeplande Facebook-post', e);
+          await terug();
+        }
+      }
+    } finally {
+      await werkPostStatusBij(service, post.id);
+    }
+  }
+  return klaar;
 }
 
 // ---------------------------------------------------------------------------------
@@ -664,7 +780,7 @@ async function markeerTeLaat(ctx: Ctx, post: SocialPostRij): Promise<boolean> {
 // ---------------------------------------------------------------------------------
 
 /**
- * Eén run van /api/cron/social (elke 5 minuten). Werkt ook zonder Meta-instellingen (dan
+ * Eén run van /api/cron/social (elke minuut). Werkt ook zonder Meta-instellingen (dan
  * 'niet_ingericht', niets gedaan) en vóór migratie 0041 ('migratie_ontbreekt').
  */
 export async function verwerkSocialCron(service: SupabaseClient, nu: Date): Promise<Record<string, unknown>> {
@@ -685,6 +801,12 @@ export async function verwerkSocialCron(service: SupabaseClient, nu: Date): Prom
     logFout('[social-cron] reels voorbereiden', e);
   }
 
+  try {
+    uit.bevestigd = await bevestigMetaGepland(service, nu, { deadline: ctx.deadline });
+  } catch (e) {
+    logFout('[social-cron] bevestigen', e);
+  }
+
   let geplaatst = 0;
   let herkansing = 0;
   let mislukt = 0;
@@ -696,7 +818,12 @@ export async function verwerkSocialCron(service: SupabaseClient, nu: Date): Prom
     const posts = ((data ?? []) as SocialPostRij[]).filter((p) => isAanDeBeurt(p.gepland_op, nu));
     // Alleen posts met een kanaal dat nu aan de beurt is (niet steeds claimen voor een herkansing die nog wacht).
     const k = posts.length
-      ? await service.from('social_post_kanalen').select('post_id,status,volgende_poging_op').in('post_id', posts.map((p) => p.id)).in('status', ['ingepland', 'concept'])
+      ? await service
+          .from('social_post_kanalen')
+          .select('post_id,status,volgende_poging_op')
+          .in('post_id', posts.map((p) => p.id))
+          .in('status', ['ingepland', 'concept'])
+          .is('meta_gepland_id', null)
       : { data: [], error: null };
     if (k.error) throw k.error;
     const klaar = new Set(

@@ -521,7 +521,7 @@ function EditorInhoud({ accounts, post: begin, startDatum, melding }: { accounts
             </div>
           )}
 
-          {post && post.kanalen.some((k) => k.fout || k.permalink || k.status !== post.status) && (
+          {post && post.kanalen.some((k) => k.fout || k.permalink || k.bij_meta_ingepland || k.status !== post.status) && (
             <ul className="so-kanaalstatus">
               {post.kanalen.map((k) => (
                 <li key={k.id}>
@@ -534,6 +534,7 @@ function EditorInhoud({ accounts, post: begin, startDatum, melding }: { accounts
                     </a>
                   )}
                   {k.fout && <span className="so-fouttekst">{k.fout}</span>}
+                  {k.bij_meta_ingepland && <span className="so-zacht">Staat bij Facebook ingepland</span>}
                   {k.status === 'ingepland' && k.pogingen > 0 && k.volgende_poging_op && (
                     <span className="so-zacht">Nieuwe poging {formatGepland(k.volgende_poging_op, nu)}</span>
                   )}
