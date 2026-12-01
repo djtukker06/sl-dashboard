@@ -542,7 +542,7 @@ export const CRON_INTERVAL_MIN = 1;
  * eerder dan het tijdstip online is niet de bedoeling.
  */
 export const VOORUIT_MARGE_MS = 5_000;
-/** Reels: de container zoveel minuten vooraf aanmaken (Meta moet de video verwerken). */
+/** Reels: de container zoveel minuten vooraf aanmaken (Meta moet de video verwerken). (ook in sl_social_planner_nodig(), supabase/UITVOEREN_0041_cron.sql) */
 export const REEL_VOORBEREIDING_MIN = 15;
 /** Is een post meer dan zoveel uur over tijd (cron lag stil), dan niet meer vanzelf plaatsen. */
 export const MAX_TE_LAAT_UUR = 12;

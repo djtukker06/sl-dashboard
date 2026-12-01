@@ -503,6 +503,19 @@ test("bron: pg_cron-SQL met placeholder, Vault, elke minuut en de juiste route",
   assert.match(s, /cron\.schedule\(\s*'sl-social-planner',\s*'\* \* \* \* \*'/);
   assert.match(s, /\/api\/cron\/social/);
   assert.match(s, /'Bearer ' \|\| \(select decrypted_secret from vault\.decrypted_secrets where name = 'sl_cron_secret'\)/);
+  // Alleen aanroepen als er werk is; de controle is niet voor de app.
+  assert.match(s, /create or replace function public\.sl_social_planner_nodig\(\)/);
+  assert.match(s, /\)\s*where public\.sl_social_planner_nodig\(\);\s*\$job\$/);
+  assert.match(s, /revoke all on function public\.sl_social_planner_nodig\(\) from anon, authenticated/);
+  assert.match(s, /security definer\s*set search_path = public/);
+  // Dezelfde regels als de code: herkansing, Facebook-bevestiging, reel 16 min, onderbroken 15 min, sync 6 uur.
+  assert.match(s, /volgende_poging_op is null or k\.volgende_poging_op <= now\(\)/);
+  assert.match(s, /meta_gepland_id is not null/);
+  assert.match(s, /interval '16 minutes'/);
+  assert.match(s, /interval '15 minutes'/);
+  assert.match(s, /interval '6 hours'/);
+  // Placeholder laten staan = de waarde in Vault houden (secret niet opnieuw nodig).
+  assert.match(s, /if v_secret = 'PLAATS_HIER_JE_CRON_SECRET' then\s*if v_id is null then/);
 });
 
 test("bron: README en .env.local.example noemen de Meta-variabelen", () => {

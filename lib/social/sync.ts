@@ -38,6 +38,7 @@ import type { InzichtCijfers, PostSoort, SocialAccountRij } from './types';
 //   5. de cijfers van het account per dag (social_account_inzichten) voor gisteren en vandaag.
 // De cron doet dit eens per SYNC_INTERVAL_UUR; POST /api/social/sync kan het nu laten doen.
 
+/** Elke zoveel uur per account (ook in sl_social_planner_nodig(), supabase/UITVOEREN_0041_cron.sql). */
 export const SYNC_INTERVAL_UUR = 6;
 /** Handmatig niet vaker dan dit (Meta heeft limieten per uur). */
 const MIN_HANDMATIG_MIN = 2;
