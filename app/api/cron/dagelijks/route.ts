@@ -3,6 +3,7 @@ import { logFout } from '@/lib/log';
 import { dbBackupNodig, heartbeat, maakDbBackup, opruimen } from '@/lib/backup/run';
 import { verwerkTerugkerend, type Uitkomst } from '@/lib/invoice/terugkerend';
 import { vandaagNL } from '@/lib/invoice/nummer';
+import { isVerstuurTijd } from '@/lib/invoice/terugkerend-kern';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,9 @@ export const maxDuration = 300;
 //   2. opruimen: heartbeat, inlogpogingen, oude audit-regels;
 //   3. database-back-up eens per 3 dagen: alleen als de laatste geslaagde ouder is dan ~3 dagen
 //      (anders overgeslagen). De keep-alive (stap 1) blijft wél elke nacht draaien;
-//   4. terugkerende facturen (0036): alles wat vandaag (of eerder) aan de beurt is aanmaken
-//      en, als dat is ingesteld, per e-mail versturen (lib/invoice/terugkerend.ts).
+//   4. terugkerende facturen (0036): die gaan om 9:00 Nederlandse tijd via /api/cron/facturen
+//      (Supabase pg_cron). Hier alleen na 9:00, dus de nachtrun (03:00 UTC) en de GitHub-run
+//      (06:17 UTC) slaan ze over: nooit meer 's nachts een factuur.
 export const GET = cronRoute('dagelijks', async (_request, { service, bron }) => {
   const hb = await heartbeat(service, bron);
   await opruimen(service);
@@ -36,9 +38,9 @@ export const GET = cronRoute('dagelijks', async (_request, { service, bron }) =>
     backup = { status: 'mislukt' };
   }
 
-  let facturen: Uitkomst[] | { status: 'mislukt' };
+  let facturen: Uitkomst[] | { status: 'mislukt' | 'na_9_uur' };
   try {
-    facturen = await verwerkTerugkerend(service, vandaagNL());
+    facturen = isVerstuurTijd(new Date()) ? await verwerkTerugkerend(service, vandaagNL()) : { status: 'na_9_uur' };
   } catch (e) {
     logFout('[cron] terugkerende facturen', e);
     facturen = { status: 'mislukt' };

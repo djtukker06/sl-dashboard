@@ -114,7 +114,7 @@ export async function proxy(request: NextRequest) {
   // zelf door naar /login.
   // De cron-routes (Vercel Cron, GitHub Actions) hebben geen sessie; ze controleren zelf
   // CRON_SECRET (lib/auth/cron.ts, fail closed). Exact deze paden, geen voorvoegsel.
-  const isCronPad = pad === '/api/cron/dagelijks' || pad === '/api/cron/bestanden' || pad === '/api/cron/social';
+  const isCronPad = pad === '/api/cron/dagelijks' || pad === '/api/cron/bestanden' || pad === '/api/cron/social' || pad === '/api/cron/facturen';
   // Het agenda-abonnement (Apple/Google Agenda haalt het zonder sessie op); de route
   // controleert zelf het geheime token (lib/agenda/feed.ts, fail closed).
   const isAgendaFeed = /^\/api\/agenda-feed\/[A-Za-z0-9_-]{40,64}(\.ics)?$/.test(pad);
