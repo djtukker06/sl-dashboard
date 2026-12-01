@@ -15,8 +15,8 @@ import { metImap } from '@/lib/mail/imap';
 import { mapVoorRol } from '@/lib/mail/mappen';
 import { logFout } from '@/lib/log';
 
-// Terugkerende facturen (migratie 0036): het aanmaken en versturen. De dagelijkse cron
-// (/api/cron/dagelijks) roept verwerkTerugkerend() aan; de knop "Opnieuw versturen" in het
+// Terugkerende facturen (migratie 0036): het aanmaken en versturen. Om 9:00 Nederlandse tijd
+// roept /api/cron/facturen (via Supabase pg_cron) verwerkTerugkerend() aan; de knop "Opnieuw versturen" in het
 // beheerscherm verstuurFactuur(). Alles via de service-role: de cron heeft geen gebruiker,
 // de routes controleren zelf het teamlidmaatschap.
 //

@@ -182,5 +182,32 @@ test("bron: cron, routes, migratie", () => {
   assert.ok(/\.eq\('volgende_datum', periode\)/.test(t), "claimen op de oude datum");
 });
 
+test("versturen om 9:00 Nederlandse tijd (zomer en winter)", () => {
+  assert.equal(K.VERSTUUR_UUR, 9);
+  // Winter (UTC+1): 07:59 UTC = 08:59 NL, 08:00 UTC = 09:00 NL.
+  assert.equal(K.isVerstuurTijd(new Date("2026-12-01T07:59:00Z")), false);
+  assert.equal(K.isVerstuurTijd(new Date("2026-12-01T08:00:00Z")), true);
+  // Zomer (UTC+2): 06:59 UTC = 08:59 NL, 07:00 UTC = 09:00 NL.
+  assert.equal(K.isVerstuurTijd(new Date("2026-07-01T06:59:00Z")), false);
+  assert.equal(K.isVerstuurTijd(new Date("2026-07-01T07:00:00Z")), true);
+  // De nachtrun (03:00 UTC) en de GitHub-run (06:17 UTC) maken nooit facturen.
+  assert.equal(K.isVerstuurTijd(new Date("2026-12-01T03:00:00Z")), false);
+  assert.equal(K.isVerstuurTijd(new Date("2026-07-01T06:17:00Z")), false);
+  assert.equal(K.uurNL(new Date("2026-12-01T22:30:00Z")), 23);
+  assert.equal(K.uurNL(new Date("2026-12-01T23:30:00Z")), 0);
+});
+
+test("cron-route facturen en de taak in Supabase", () => {
+  const r = lees("app/api/cron/facturen/route.ts");
+  assert.ok(/cronRoute\('facturen'/.test(r) && /isVerstuurTijd\(/.test(r));
+  assert.ok(lees("proxy.ts").includes("pad === '/api/cron/facturen'"));
+  assert.ok(/isVerstuurTijd\(new Date\(\)\) \? await verwerkTerugkerend/.test(lees("app/api/cron/dagelijks/route.ts")), "nachtrun alleen na 9:00");
+  const sql = lees("supabase/UITVOEREN_facturen_cron.sql");
+  assert.ok(sql.includes("'*/15 * * * *'") && sql.includes("where public.sl_facturen_nodig();"));
+  assert.ok(sql.includes("at time zone 'Europe/Amsterdam') >= 9"));
+  assert.ok(/security definer/.test(sql) && /revoke all on function public\.sl_facturen_nodig\(\) from anon, authenticated/.test(sql));
+  assert.ok(!/PLAATS_HIER|decrypted_secret\s*=/.test(sql), "geen geheimen in het bestand");
+});
+
 console.log(`${geslaagd} geslaagd, ${mislukt} mislukt`);
 if (mislukt) process.exit(1);

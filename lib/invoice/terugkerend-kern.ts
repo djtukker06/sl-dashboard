@@ -454,3 +454,19 @@ export function akkoordStand(
   if (t.akkoord_periode === t.volgende_datum) return 'akkoord';
   return dagenTussen(vandaag, t.volgende_datum) <= AKKOORD_VOORAF_DAGEN ? 'gevraagd' : 'later';
 }
+
+/**
+ * Terugkerende facturen gaan om 9:00 Nederlandse tijd de deur uit (niet 's nachts): eerder op de
+ * dag maakt geen enkele cron ze aan. Supabase pg_cron roept /api/cron/facturen aan zodra er
+ * werk is (supabase/UITVOEREN_facturen_cron.sql, zelfde regel in sl_facturen_nodig()).
+ */
+export const VERSTUUR_UUR = 9;
+
+/** Het uur (0-23) in Nederland op moment `nu`, zomer- en wintertijd inbegrepen. */
+export function uurNL(nu: Date): number {
+  const uur = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', hour: '2-digit', hourCycle: 'h23' }).format(nu);
+  return Number(uur);
+}
+
+/** Mag de cron terugkerende facturen aanmaken en versturen? Vanaf 9:00 Nederlandse tijd. */
+export const isVerstuurTijd = (nu: Date) => uurNL(nu) >= VERSTUUR_UUR;

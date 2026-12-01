@@ -329,7 +329,7 @@ export function TerugkerendFormulier({
           </p>
         )}
         <p className="veld-hint">
-          De factuur wordt op die dag &apos;s ochtends vroeg automatisch aangemaakt, met het eerstvolgende factuurnummer (het hoogste nummer van dat
+          De factuur wordt op die dag om 9:00 automatisch aangemaakt (en verstuurd, als je dat aanzet), met het eerstvolgende factuurnummer (het hoogste nummer van dat
           jaar + 1) en de datum van die dag. Kies een dag tot en met de 28e, zodat hij elke maand bestaat. Laat &quot;Stoppen na&quot; leeg om door te
           lopen tot je hem zelf stopt.
         </p>
@@ -397,7 +397,7 @@ export function TerugkerendFormulier({
             {volgendNummer ? <span> (nummer voorlopig: bij het aanmaken het eerstvolgende nummer van dat moment)</span> : null}
           </p>
           <p>
-            Op <strong>{datumKort(volgendeDatum)}</strong> wordt de factuur voor <strong>{voorbeeld.periode}</strong> aangemaakt
+            Op <strong>{datumKort(volgendeDatum)}</strong> om 9:00 wordt de factuur voor <strong>{voorbeeld.periode}</strong> aangemaakt
             {klantNaam.trim() ? <> voor {klantNaam.trim()}</> : null}
             {versturen && emailAan.trim() ? (
               akkoordVereist ? (
