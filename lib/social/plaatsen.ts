@@ -70,7 +70,7 @@ const KANAAL_KOLOMMEN =
   'id,post_id,account_id,status,caption_eigen,container_id,extern_post_id,permalink,fout,pogingen,volgende_poging_op,geplaatst_op,meta_gepland_id,meta_gepland_sleutel';
 const MEDIA_KOLOMMEN = 'id,post_id,volgorde,pad,type,mime,breedte,hoogte,duur_sec,alt_tekst,grootte,aangemaakt_op';
 
-/** Zo lang mag een post op 'bezig' staan voordat hij als onderbroken geldt. */
+/** Zo lang mag een post op 'bezig' staan voordat hij als onderbroken geldt. (ook in sl_social_planner_nodig(), supabase/UITVOEREN_0041_cron.sql) */
 const ONDERBROKEN_MIN = 15;
 /** Signed URL's voor Meta: video's langer (verwerking duurt even), foto's korter. */
 const URL_SEC_FOTO = 60 * 60;

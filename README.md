@@ -1052,14 +1052,20 @@ Na het tijdstip bevestigt de planner (of het openen van de lijst) dat hij er sta
 link op. In Meta Business Suite zie je ze bij Geplande posts.
 
 Instagram kan dit via de API niet (alleen "nu plaatsen"), net als Facebook-reels. Die plaatst
-de planner. Vercel Hobby draait een cron maar één keer per dag; daarom roept Supabase zelf
-elke minuut `GET /api/cron/social` aan (met `Authorization: Bearer <CRON_SECRET>`):
+de planner. Vercel Hobby draait een cron maar één keer per dag; daarom kijkt Supabase zelf
+elke minuut in de database of er werk is (`sl_social_planner_nodig()`: een post of herkansing
+aan de beurt, een Facebook-post om te bevestigen, een reel om voor te bereiden, een
+onderbroken run of een sync die 6 uur oud is). Alleen dan roept hij `GET /api/cron/social`
+aan (met `Authorization: Bearer <CRON_SECRET>`), dus een paar tientallen keer per dag in plaats
+van 1.440 keer. Opnieuw uitvoeren mag met de placeholders: het secret en adres in Vault blijven
+dan staan.
 
 1. Open `supabase/UITVOEREN_0041_cron.sql`, vervang `PLAATS_HIER_JE_CRON_SECRET` door de
    waarde van `CRON_SECRET` en `https://JOUW-DOMEIN` door het adres van de backoffice.
 2. Plak het in de **SQL Editor** van Supabase en voer het uit (alle regels "ok"). Het secret
    en het adres staan daarna versleuteld in **Vault**; sla het ingevulde bestand niet op in git.
-3. Na ~1 minuut: `select status_code, left(content::text, 200) from net._http_response
+3. Zodra er werk is (`select public.sl_social_planner_nodig();` geeft `true`), binnen een
+   minuut: `select status_code, left(content::text, 200) from net._http_response
    order by created desc limit 5;` moet `200` en `"ok":true` geven.
 
 Elke run (`lib/social/plaatsen.ts`, `verwerkSocialCron`):
