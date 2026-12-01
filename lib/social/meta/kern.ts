@@ -438,6 +438,60 @@ export function fbReelAfrondParams(videoId: string, caption: string): Params {
   return { video_id: videoId, upload_phase: 'finish', video_state: 'PUBLISHED', description: caption || undefined };
 }
 
+// ---------------------------------------------------------------------------------
+// Facebook: inplannen bij Meta zelf
+// ---------------------------------------------------------------------------------
+//
+// Facebook kan een post zelf op een tijdstip plaatsen (published=false +
+// scheduled_publish_time), mits dat tijdstip tussen 10 minuten en 75 dagen na het verzoek
+// ligt. Dan staat hij precies op tijd online, ook als onze planner stilligt. Instagram kan
+// dit via de API niet; daar (en voor Facebook-reels) plaatst de planner zelf.
+
+/** Marge boven Meta's minimum van 10 minuten (het verzoek duurt ook even). */
+export const FB_PLAN_MIN_MIN = 11;
+/** Meta's maximum is 75 dagen; een dag marge. */
+export const FB_PLAN_MAX_DAGEN = 74;
+/** Soorten die Facebook zelf kan inplannen (een reel loopt via de planner). */
+export const FB_PLANBARE_SOORTEN: readonly PostSoort[] = ['tekst', 'foto', 'carrousel'];
+
+export type FbPlanReden = 'ok' | 'soort' | 'te_vroeg' | 'te_laat' | 'geen_tijd';
+
+/** Kan Facebook deze post zelf inplannen? */
+export function fbPlanbaar(soort: PostSoort, geplandOp: string | null | undefined, nu: Date): FbPlanReden {
+  if (!FB_PLANBARE_SOORTEN.includes(soort)) return 'soort';
+  const t = geplandOp ? new Date(geplandOp).getTime() : NaN;
+  if (!Number.isFinite(t)) return 'geen_tijd';
+  if (t < nu.getTime() + FB_PLAN_MIN_MIN * 60_000) return 'te_vroeg';
+  if (t > nu.getTime() + FB_PLAN_MAX_DAGEN * 86_400_000) return 'te_laat';
+  return 'ok';
+}
+
+/** Unix-tijd (seconden) voor scheduled_publish_time. */
+export const unixTijd = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+
+/** /{page-id}/feed (tekst of meerdere foto's), ingepland. */
+export function fbGeplandFeedParams(caption: string, fotoIds: string[], geplandOp: string): Params {
+  return { ...fbFeedParams(caption, fotoIds), published: false, scheduled_publish_time: unixTijd(geplandOp) };
+}
+
+/** /{page-id}/photos voor één foto, ingepland. */
+export function fbGeplandFotoParams(m: MediaVoorMeta, caption: string, geplandOp: string): Params {
+  return { ...fbFotoParams(m, caption, true), published: false, scheduled_publish_time: unixTijd(geplandOp) };
+}
+
+/** Een foto voor een ingeplande post met meerdere foto's: ongepubliceerd en tijdelijk. */
+export function fbGeplandLosseFotoParams(m: MediaVoorMeta): Params {
+  return { ...fbFotoParams(m, null, false), temporary: true };
+}
+
+/**
+ * Wat er bij Meta is ingepland, als vergelijkbare tekst: verandert er iets (caption,
+ * bestanden, tijdstip, soort), dan moet de ingeplande post bij Meta opnieuw.
+ */
+export function fbPlanInhoud(o: { soort: PostSoort; caption: string; geplandOp: string; media: { pad: string; alt_tekst: string | null }[] }): string {
+  return JSON.stringify([o.soort, o.caption, unixTijd(o.geplandOp), o.media.map((m) => [m.pad, m.alt_tekst ?? ''])]);
+}
+
 /** De kopteksten voor het ophalen van een video door Meta (rupload, hosted file). */
 export function fbReelUploadKoppen(pageToken: string, bestandUrl: string): Record<string, string> {
   return { Authorization: `OAuth ${pageToken}`, file_url: bestandUrl };

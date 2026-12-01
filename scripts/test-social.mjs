@@ -217,7 +217,8 @@ test("carrousel: video op Instagram tot 60 s, niet op Facebook", () => {
 test("isAanDeBeurt met marge, reel-voorbereiding, te laat", () => {
   const t = "2026-11-26T18:30:00Z";
   assert.ok(!K.isAanDeBeurt(t, new Date("2026-11-26T18:25:00Z")));
-  assert.ok(K.isAanDeBeurt(t, new Date("2026-11-26T18:29:30Z")));
+  assert.ok(K.isAanDeBeurt(t, new Date("2026-11-26T18:29:57Z")));
+  assert.ok(!K.isAanDeBeurt(t, new Date("2026-11-26T18:29:30Z"))); // niet een halve minuut te vroeg
   assert.ok(K.isAanDeBeurt(t, new Date("2026-11-26T18:30:00Z")));
   assert.ok(K.isAanDeBeurt(t, new Date("2026-11-26T18:40:00Z")));
   assert.ok(!K.isAanDeBeurt(null, NU));
@@ -226,8 +227,9 @@ test("isAanDeBeurt met marge, reel-voorbereiding, te laat", () => {
   assert.ok(!K.isReelVoorbereidingAanDeBeurt(t, new Date("2026-11-26T18:10:00Z")));
   assert.ok(!K.isTeLaat(t, new Date("2026-11-27T06:00:00Z")));
   assert.ok(K.isTeLaat(t, new Date("2026-11-27T07:00:00Z")));
-  // De cron draait elke 5 min: hooguit 5 min (plus de duur van een run) te laat.
-  assert.ok(K.CRON_INTERVAL_MIN * 60_000 <= 15 * 60_000);
+  // De cron draait elke minuut: hooguit een minuut (plus de duur van een run) te laat.
+  assert.ok(K.CRON_INTERVAL_MIN <= 1);
+  assert.ok(K.VOORUIT_MARGE_MS <= 10_000);
 });
 test("herkansingen na 5, 15, 60 minuten, daarna opgeven", () => {
   assert.equal(K.volgendePoging(1, NU).toISOString(), "2026-11-20T12:05:00.000Z");

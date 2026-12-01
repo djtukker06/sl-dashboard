@@ -293,6 +293,41 @@ test("FB reel: afronden, upload-koppen, videostatus en post-id", () => {
   assert.equal(M.fbPostId("100", ""), null);
 });
 
+test("FB inplannen bij Meta: venster, soorten, params en inhoud", () => {
+  const nu = new Date("2026-11-27T12:00:00Z");
+  const over = (min) => new Date(nu.getTime() + min * 60_000).toISOString();
+  assert.equal(M.fbPlanbaar("foto", over(30), nu), "ok");
+  assert.equal(M.fbPlanbaar("tekst", over(12), nu), "ok");
+  assert.equal(M.fbPlanbaar("carrousel", over(60 * 24 * 70), nu), "ok");
+  assert.equal(M.fbPlanbaar("foto", over(9), nu), "te_vroeg");
+  assert.equal(M.fbPlanbaar("foto", over(-5), nu), "te_vroeg");
+  assert.equal(M.fbPlanbaar("foto", over(60 * 24 * 80), nu), "te_laat");
+  assert.equal(M.fbPlanbaar("reel", over(30), nu), "soort");
+  assert.equal(M.fbPlanbaar("foto", null, nu), "geen_tijd");
+  const t = "2026-11-27T17:00:00Z";
+  assert.equal(M.unixTijd(t), 1795798800);
+  assert.deepEqual(M.fbGeplandFeedParams("Hoi", [], t), { message: "Hoi", published: false, scheduled_publish_time: 1795798800 });
+  const feed = M.fbGeplandFeedParams("Hoi", ["11"], t);
+  assert.deepEqual(feed["attached_media[0]"], { media_fbid: "11" });
+  assert.equal(feed.published, false);
+  const foto = M.fbGeplandFotoParams(FOTO(1), "Hoi", t);
+  assert.equal(foto.caption, "Hoi");
+  assert.equal(foto.published, false);
+  assert.equal(foto.scheduled_publish_time, 1795798800);
+  const los = M.fbGeplandLosseFotoParams(FOTO(0));
+  assert.equal(los.published, false);
+  assert.equal(los.temporary, true);
+  assert.equal(los.caption, undefined);
+  const basis = { soort: "foto", caption: "Hoi", geplandOp: t, media: [{ pad: "a.jpg", alt_tekst: "" }] };
+  assert.equal(M.fbPlanInhoud(basis), M.fbPlanInhoud({ ...basis }));
+  assert.notEqual(M.fbPlanInhoud(basis), M.fbPlanInhoud({ ...basis, caption: "Hoi!" }));
+  assert.notEqual(M.fbPlanInhoud(basis), M.fbPlanInhoud({ ...basis, geplandOp: "2026-11-27T17:05:00Z" }));
+  assert.notEqual(M.fbPlanInhoud(basis), M.fbPlanInhoud({ ...basis, media: [{ pad: "b.jpg", alt_tekst: "" }] }));
+  assert.notEqual(M.fbPlanInhoud(basis), M.fbPlanInhoud({ ...basis, media: [{ pad: "a.jpg", alt_tekst: "x" }] }));
+  // Zelfde minuut, andere milliseconden: geen nieuwe planning.
+  assert.equal(M.fbPlanInhoud(basis), M.fbPlanInhoud({ ...basis, geplandOp: "2026-11-27T17:00:00.400Z" }));
+});
+
 // ---------------------------------------------------------------------------------
 // Sync en inzichten
 // ---------------------------------------------------------------------------------
@@ -457,7 +492,7 @@ test("bron: geen tokens in logs, URL's of naar de browser", () => {
   assert.match(lees("app/api/social/meta/callback/route.ts"), /terug\(`gekoppeld=\$\{aantal\}`\)/);
 });
 
-test("bron: pg_cron-SQL met placeholder, Vault, elke 5 minuten en de juiste route", () => {
+test("bron: pg_cron-SQL met placeholder, Vault, elke minuut en de juiste route", () => {
   assert.ok(bestaat("supabase/UITVOEREN_0041_cron.sql"));
   const s = lees("supabase/UITVOEREN_0041_cron.sql");
   assert.match(s, /create extension if not exists pg_cron/);
@@ -465,7 +500,7 @@ test("bron: pg_cron-SQL met placeholder, Vault, elke 5 minuten en de juiste rout
   assert.match(s, /vault\.create_secret/);
   assert.match(s, /PLAATS_HIER_JE_CRON_SECRET/);
   assert.match(s, /raise exception 'Vul eerst je CRON_SECRET/);
-  assert.match(s, /cron\.schedule\(\s*'sl-social-planner',\s*'\*\/5 \* \* \* \*'/);
+  assert.match(s, /cron\.schedule\(\s*'sl-social-planner',\s*'\* \* \* \* \*'/);
   assert.match(s, /\/api\/cron\/social/);
   assert.match(s, /'Bearer ' \|\| \(select decrypted_secret from vault\.decrypted_secrets where name = 'sl_cron_secret'\)/);
 });
