@@ -171,6 +171,7 @@ export function AgendaBeheer({
               </label>
             </li>
           </ul>
+          <StudioLevantIcloud open={open} heeftApple={appleAccounts.length > 0} />
 
           {status?.accounts.map((acc) => {
             const melding = acc.fout ? 'De toegang werkt niet meer (wachtwoord ingetrokken?).' : fouten.find((f) => f.accountId === acc.id)?.melding;
@@ -457,6 +458,110 @@ function geleden(iso: string | null): string {
   if (min < 60) return `${min} min geleden`;
   if (min < 48 * 60) return `${Math.round(min / 60)} uur geleden`;
   return `${Math.round(min / 1440)} dagen geleden`;
+}
+
+interface SlStatus {
+  accountId: string;
+  aan: boolean;
+  gemaakt: boolean;
+  gesynctOp: string | null;
+  fout: string | null;
+}
+
+const tijdTekst = (iso: string) =>
+  new Date(iso).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * De agenda "Studio Levant" in je iCloud (migratie 0046): het systeem zet je taken en afspraken
+ * daar zelf in, zodat ze meteen op je iPhone, Mac en Watch staan. Aan zodra je Apple Agenda
+ * koppelt; hier zie je of het goed gaat en zet je het uit.
+ */
+function StudioLevantIcloud({ open, heeftApple }: { open: boolean; heeftApple: boolean }) {
+  const [sl, setSl] = useState<SlStatus | null | undefined>(undefined);
+  const [bezig, setBezig] = useState(false);
+  const [zekerUit, setZekerUit] = useState(false);
+  const [fout, setFout] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    let weg = false;
+    api<{ studioLevant: SlStatus | null }>('/api/apple-agenda/studio-levant')
+      .then((r) => !weg && setSl(r.studioLevant))
+      .catch(() => !weg && setSl(null));
+    return () => {
+      weg = true;
+    };
+  }, [open, heeftApple]);
+
+  async function doe(init: RequestInit) {
+    setBezig(true);
+    setFout('');
+    try {
+      const r = await api<{ studioLevant: SlStatus | null }>('/api/apple-agenda/studio-levant', init);
+      setSl(r.studioLevant);
+      setZekerUit(false);
+    } catch (e) {
+      setFout(e instanceof Error ? e.message : 'Dat lukte niet.');
+    } finally {
+      setBezig(false);
+    }
+  }
+
+  if (sl === undefined) return null;
+  if (!sl) {
+    return heeftApple ? null : (
+      <p className="ag-kal-uitleg">Koppel hieronder Apple Agenda: dan zet het systeem deze agenda ook op je iPhone, Mac en Watch.</p>
+    );
+  }
+
+  const melding = fout || sl.fout;
+  return (
+    <div className="ag-kal-sl">
+      <label className="ag-schakel ag-kal-feed">
+        <input
+          type="checkbox"
+          checked={sl.aan}
+          disabled={bezig}
+          onChange={(e) => (e.target.checked ? void doe({ method: 'PATCH', body: JSON.stringify({ aan: true }) }) : setZekerUit(true))}
+        />
+        <span>
+          Ook op je iPhone (iCloud)
+          <small>
+            {!sl.aan
+              ? 'Uit: je taken en afspraken staan niet in Apple Agenda.'
+              : sl.gesynctOp
+                ? `Agenda “Studio Levant” in iCloud · bijgewerkt ${tijdTekst(sl.gesynctOp)}`
+                : 'Agenda “Studio Levant” wordt in je iCloud gezet…'}
+          </small>
+        </span>
+      </label>
+      {zekerUit && (
+        <p className="ag-kal-uitleg">
+          De agenda &ldquo;Studio Levant&rdquo; gaat dan uit je iCloud (niet uit het systeem).{' '}
+          <button type="button" className="ag-link-knop ag-link-gevaar" disabled={bezig} onClick={() => void doe({ method: 'PATCH', body: JSON.stringify({ aan: false }) })}>
+            Ja, uitzetten
+          </button>{' '}
+          <button type="button" className="ag-link-knop" onClick={() => setZekerUit(false)}>
+            Nee
+          </button>
+        </p>
+      )}
+      {sl.aan && (
+        <p className="ag-kal-uitleg">
+          Wat je op je iPhone in &ldquo;Studio Levant&rdquo; zet of wijzigt, komt hier ook. Heb je de agenda-link ook nog als abonnement? Verwijder die
+          dan op je iPhone, anders zie je alles dubbel.{' '}
+          <button type="button" className="ag-link-knop" disabled={bezig} onClick={() => void doe({ method: 'POST' })}>
+            {bezig ? 'Bezig…' : 'Nu bijwerken'}
+          </button>
+        </p>
+      )}
+      {melding && (
+        <p className="ag-kal-uitleg ag-kal-fout" role="alert">
+          {melding}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /**

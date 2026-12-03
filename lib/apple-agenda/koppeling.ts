@@ -5,6 +5,7 @@ import { leesSleutel, ontsleutelMet, versleutelMet } from '@/lib/mail/kluis-kern
 import { tabelOntbreekt } from '@/lib/db/ontbreekt';
 import { logFout } from '@/lib/log';
 import type { ExternAccount, ExternAgenda, BronStatus } from '@/lib/agenda/extern-types';
+import { isSlAgendaUrl } from './sl-kern';
 import { ICLOUD_CALDAV, XML_AGENDAS, XML_HOME, XML_PRINCIPAL, agendasUit, absoluut, homeUit, isIcloudHost, principalUit } from './dav-kern';
 
 // De Apple Agenda-koppelingen (migratie 0040). Elk teamlid koppelt zelf zijn iCloud-agenda's
@@ -312,7 +313,10 @@ async function haalAgendaLijst(inlog: Inlog, home: string) {
 }
 
 /** De agenda's in de database gelijk trekken met iCloud (naam, rechten; kleur en tonen blijven). */
-async function bewaarLijst(service: SupabaseClient, account: AccountRij, lijst: NonNullable<Awaited<ReturnType<typeof haalAgendaLijst>>>) {
+async function bewaarLijst(service: SupabaseClient, account: AccountRij, alle: NonNullable<Awaited<ReturnType<typeof haalAgendaLijst>>>) {
+  // De agenda "Studio Levant" die het systeem zelf bijhoudt (0046) is geen losse iCloud-agenda:
+  // die afspraken staan al als eigen afspraken in het systeem.
+  const lijst = alle.filter((g) => !isSlAgendaUrl(g.url));
   const bestaand = (await agendasVan(service, account.user_id)).filter((a) => a.account_id === account.id);
   const perUrl = new Map(bestaand.map((a) => [a.url, a]));
   const nieuw = lijst.map((g, i) => {

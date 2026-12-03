@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Teamlid } from '@/lib/auth/team';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
 import { systeemClient } from '@/lib/supabase/systeem';
@@ -96,8 +97,28 @@ export async function feedVoorToken(token: string, ua: string | null, basis: str
   if (lidRes.error) throw lidRes.error;
   if (!(lidRes.data as { actief?: boolean } | null)?.actief) return null;
 
-  // Venster: 60 dagen terug (ook te late open taken en net afgeronde) t/m ruim een jaar vooruit.
   const nu = new Date();
+  const { taken, afspraken } = await feedItems(sb, userId, nu);
+
+  // Bijhouden dat (en door welke app) de link is opgehaald: dat maakt het koppelen af.
+  const opgehaald: Record<string, string> = { laatst_opgehaald_op: nu.toISOString(), client: clientVan(ua) };
+  if (!(feed as { eerst_opgehaald_op: string | null }).eerst_opgehaald_op) opgehaald.eerst_opgehaald_op = nu.toISOString();
+  await sb.from('agenda_feeds').update(opgehaald).eq('user_id', userId);
+
+  // Afspraken uit gekoppelde Google-agenda's met "ook in de agenda-link" aan (0035; best effort).
+  const google = await googleVoorFeed(sb, userId, nu).catch(() => []);
+
+  const naam = ((profielRes.data as { naam?: string } | null)?.naam ?? '').trim() || 'Agenda';
+  return maakIcs({ naam, taken, afspraken: [...afspraken, ...google], link: basis ? `${basis}/agenda` : null, nu });
+}
+
+/**
+ * Je taken (met een datum) en afspraken in het venster van de agenda-link: 60 dagen terug
+ * t/m ruim een jaar vooruit. Ook voor de agenda "Studio Levant" in iCloud (lib/apple-agenda/sl-sync.ts).
+ * `sb` is een service-role-cliënt: het filter op het teamlid staat in de query.
+ */
+export async function feedItems(sb: SupabaseClient, userId: string, nu: Date): Promise<{ taken: FeedTaak[]; afspraken: FeedAfspraak[] }> {
+  // Venster: 60 dagen terug (ook te late open taken en net afgeronde) t/m ruim een jaar vooruit.
   const dag = vandaag(nu);
   const van = plusDagen(dag, -60);
   const tot = plusDagen(dag, 400);
@@ -159,14 +180,5 @@ export async function feedVoorToken(token: string, ua: string | null, basis: str
     uitzonderingen: a.herhaal_uitzonderingen ?? []
   }));
 
-  // Bijhouden dat (en door welke app) de link is opgehaald: dat maakt het koppelen af.
-  const opgehaald: Record<string, string> = { laatst_opgehaald_op: nu.toISOString(), client: clientVan(ua) };
-  if (!(feed as { eerst_opgehaald_op: string | null }).eerst_opgehaald_op) opgehaald.eerst_opgehaald_op = nu.toISOString();
-  await sb.from('agenda_feeds').update(opgehaald).eq('user_id', userId);
-
-  // Afspraken uit gekoppelde Google-agenda's met "ook in de agenda-link" aan (0035; best effort).
-  const google = await googleVoorFeed(sb, userId, nu).catch(() => []);
-
-  const naam = ((profielRes.data as { naam?: string } | null)?.naam ?? '').trim() || 'Agenda';
-  return maakIcs({ naam, taken, afspraken: [...afspraken, ...google], link: basis ? `${basis}/agenda` : null, nu });
+  return { taken, afspraken };
 }
