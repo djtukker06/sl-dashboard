@@ -269,4 +269,89 @@ test("onleesbare data: geen crash", () => {
   assert.throws(() => I.wijzigIcs("onzin", { voorkomen: null, deze: false, rij: {}, metTijd: false, huidig: { start: "", eind: "", heleDag: false } }));
 });
 
+// ---------- agenda "Studio Levant" in iCloud (0046) ----------
+const S = await import("../lib/apple-agenda/sl-kern.ts");
+
+test("Studio Levant: adres, herkennen en ETags lezen", () => {
+  const url = S.slAgendaUrl("https://p42-caldav.icloud.com/1234567/calendars/");
+  assert.equal(url, "https://p42-caldav.icloud.com/1234567/calendars/studio-levant/");
+  assert.ok(S.isSlAgendaUrl(url));
+  assert.ok(!S.isSlAgendaUrl("https://p42-caldav.icloud.com/1234567/calendars/home/"));
+  const xml = `<multistatus xmlns="DAV:">
+<response><href>/1234567/calendars/studio-levant/</href><propstat><prop><resourcetype><collection/></resourcetype><getetag>"x"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+<response><href>/1234567/calendars/studio-levant/sl-taak-1.ics</href><propstat><prop><resourcetype/><getetag>"e1"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+<response><href>/1234567/calendars/studio-levant/ABC%20D.ics</href><propstat><prop><getetag>"e2"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+</multistatus>`;
+  const m = S.etagsUit(xml, url);
+  assert.deepEqual([...m.entries()], [["sl-taak-1.ics", '"e1"'], ["ABC D.ics", '"e2"']]);
+});
+
+const T1 = { soort: "taak", id: "aaaaaaaa-0000-4000-8000-000000000001", taak: { id: "aaaaaaaa-0000-4000-8000-000000000001", titel: "Offerte", notitie: "", datum: "2026-12-10", tijd: "14:00", duur: 30, prioriteit: 2, afgerond: false } };
+const A1 = { soort: "afspraak", id: "bbbbbbbb-0000-4000-8000-000000000001", afspraak: { id: "bbbbbbbb-0000-4000-8000-000000000001", titel: "Kennismaking", notitie: "", locatie: "Kantoor", start: "2026-12-11T09:00:00.000Z", eind: "2026-12-11T10:00:00.000Z", heleDag: false } };
+const rijVan = (item, extra = {}) => {
+  const uid = S.slStandaardUid(item.soort, item.id);
+  return { soort: item.soort, item_id: item.id, bestand: S.slBestandNaam(item.soort, item.id), uid, hash: S.slHash(item, uid), etag: '"1"', ...extra };
+};
+
+test("Studio Levant: één los bestand per item, geldig voor CalDAV", () => {
+  const ics = S.slIcs(A1, "afspraak-x@studio-levant.nl");
+  assert.ok(!/METHOD:|X-WR-CALNAME|REFRESH-INTERVAL/.test(ics));
+  assert.match(ics, /UID:afspraak-x@studio-levant\.nl/);
+  assert.match(ics, /LOCATION:Kantoor/);
+  assert.equal(S.slHash(A1, "u"), S.slHash(A1, "u"), "hash hangt niet van de tijd af");
+  assert.notEqual(S.slHash(A1, "u"), S.slHash({ ...A1, afspraak: { ...A1.afspraak, titel: "Anders" } }, "u"));
+});
+
+test("Studio Levant: plan (nieuw, gelijk, gewijzigd, weg, iPhone)", () => {
+  // Leeg iCloud, twee items: allebei neerzetten.
+  let p = S.planSync([], new Map(), [T1, A1]);
+  assert.deepEqual(p.map((a) => a.actie), ["zet", "zet"]);
+  assert.equal(p[0].bestand, `sl-taak-${T1.id}.ics`);
+  // Alles gelijk: niets te doen.
+  const r1 = rijVan(T1), r2 = rijVan(A1);
+  const icloud = new Map([[r1.bestand, '"1"'], [r2.bestand, '"1"']]);
+  assert.deepEqual(S.planSync([r1, r2], icloud, [T1, A1]), []);
+  // In het systeem gewijzigd: opnieuw neerzetten.
+  const A1b = { ...A1, afspraak: { ...A1.afspraak, titel: "Kennismaking (verzet)" } };
+  assert.deepEqual(S.planSync([r1, r2], icloud, [T1, A1b]).map((a) => a.actie), ["zet"]);
+  // Op de iPhone gewijzigd (andere ETag): terughalen.
+  const op = new Map(icloud).set(r2.bestand, '"2"');
+  assert.deepEqual(S.planSync([r1, r2], op, [T1, A1]).map((a) => a.actie), ["haal"]);
+  // Aan beide kanten gewijzigd: het systeem wint.
+  assert.deepEqual(S.planSync([r1, r2], op, [T1, A1b]).map((a) => a.actie), ["zet"]);
+  // Reeks op de iPhone gewijzigd: terugzetten (reeksen wijzig je in het systeem).
+  const R = { ...A1, afspraak: { ...A1.afspraak, herhaling: "wekelijks" } };
+  assert.deepEqual(S.planSync([rijVan(R)], new Map([[r2.bestand, '"2"']]), [R]).map((a) => a.actie), ["zet"]);
+  // Niet meer in het systeem: uit iCloud.
+  assert.deepEqual(S.planSync([r1, r2], icloud, [T1]).map((a) => a.actie), ["weg-icloud"]);
+  // Op de iPhone weggegooid: afspraak ook weg in het systeem, taak komt terug.
+  const zonder = new Map();
+  assert.deepEqual(S.planSync([r1, r2], zonder, [T1, A1]).map((a) => a.actie).sort(), ["weg-systeem", "zet"]);
+  // Nieuw op de iPhone; eigen wees-bestand weg.
+  const extra = new Map(icloud).set("NIEUW-123.ics", '"n"').set("sl-afspraak-oud.ics", '"o"');
+  assert.deepEqual(S.planSync([r1, r2], extra, [T1, A1]).map((a) => a.actie).sort(), ["nieuw", "weg-icloud"]);
+  // Bestaat nog maar valt buiten het venster: laten staan.
+  assert.deepEqual(S.planSync([r1, r2], icloud, [T1], new Set([`afspraak:${A1.id}`])), []);
+  // Eerder neergezet zonder ETag: alleen de ETag overnemen.
+  assert.deepEqual(S.planSync([{ ...r1, etag: null }], new Map([[r1.bestand, '"9"']]), [T1]).map((a) => a.actie), ["etag"]);
+});
+
+test("Studio Levant: afspraak van de iPhone lezen (ook reeksen)", () => {
+  const ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Apple Inc.//iOS 18//EN",
+    "BEGIN:VEVENT", "UID:IPHONE-1", "DTSTAMP:20261201T100000Z",
+    "DTSTART;TZID=Europe/Amsterdam:20261214T093000", "DTEND;TZID=Europe/Amsterdam:20261214T103000",
+    "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Standup", "LOCATION:Zoom", "END:VEVENT", "END:VCALENDAR"
+  ].join("\r\n");
+  const g = S.leesSlIcs(ics);
+  assert.equal(g.uid, "IPHONE-1");
+  assert.equal(g.titel, "Standup");
+  assert.equal(g.start, "2026-12-14T08:30:00.000Z");
+  assert.equal(g.herhaling, "wekelijks");
+  assert.equal(g.herhaalTot, "2026-12-28");
+  assert.equal(S.leesSlIcs("onzin"), null);
+  const t = S.taakUitGelezen({ ...g, titel: "‼ URGENT: Bellen", heleDag: false });
+  assert.deepEqual([t.titel, t.datum, t.tijd, t.duur], ["Bellen", "2026-12-14", "09:30", 60]);
+});
+
 console.log(`${n} tests geslaagd`);

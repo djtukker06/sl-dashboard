@@ -4,6 +4,7 @@ import { dbBackupNodig, heartbeat, maakDbBackup, opruimen } from '@/lib/backup/r
 import { verwerkTerugkerend, type Uitkomst } from '@/lib/invoice/terugkerend';
 import { vandaagNL } from '@/lib/invoice/nummer';
 import { isVerstuurTijd } from '@/lib/invoice/terugkerend-kern';
+import { syncSlVoorTeam } from '@/lib/apple-agenda/sl-sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,5 +46,8 @@ export const GET = cronRoute('dagelijks', async (_request, { service, bron }) =>
     logFout('[cron] terugkerende facturen', e);
     facturen = { status: 'mislukt' };
   }
+  // Vangnet: de agenda "Studio Levant" in iCloud bij iedereen gelijktrekken (0046).
+  await syncSlVoorTeam(service).catch((e) => logFout('[cron] Studio Levant-agenda', e));
+
   return { status: backup.status === 'mislukt' ? 'backup_mislukt' : 'ok', heartbeat: hb, backup, facturen };
 });

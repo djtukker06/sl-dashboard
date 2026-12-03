@@ -1,8 +1,10 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { controleerRoute, type Teamlid } from '@/lib/auth/team';
 import { AgendaFout, type AgendaBron } from './repo';
 import { logFout } from '@/lib/log';
+import { createServiceRoleClient } from '@/lib/supabase/service-role';
+import { slTerughalen, syncSlVoorTeam } from '@/lib/apple-agenda/sl-sync';
 
 // Gedeelde stukken voor de agenda-API-routes (/api/agenda, /api/taken, /api/afspraken).
 
@@ -26,7 +28,20 @@ export async function metSessie(
 ): Promise<{ sb: SupabaseClient; lid: Teamlid; bron: AgendaBron } | { antwoord: NextResponse }> {
   const c = await controleerRoute(request);
   if ('antwoord' in c) return c;
+  slNaVerzoek(request.method, c.lid);
   return { sb: c.lid.sb, lid: c.lid, bron: bronVan(c.lid) };
+}
+
+/**
+ * De agenda "Studio Levant" in iCloud bijhouden (lib/apple-agenda/sl-sync.ts), na het antwoord:
+ * na een wijziging voor het hele team (een afspraak kan van meer mensen zijn), bij lezen
+ * hooguit eens per minuut terughalen wat je op je iPhone veranderde.
+ */
+function slNaVerzoek(method: string, lid: Teamlid) {
+  if (lid.overgang) return;
+  const wijziging = method !== 'GET' && method !== 'HEAD';
+  const service = createServiceRoleClient(lid.bewijs);
+  after(() => (wijziging ? syncSlVoorTeam(service) : slTerughalen(service, lid.userId)));
 }
 
 /** De databasebron voor de agenda-repo: gebruikerscliënt (RLS), wie, en of 0021 er is. */

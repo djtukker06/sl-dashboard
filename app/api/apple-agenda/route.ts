@@ -1,8 +1,10 @@
+import { after } from 'next/server';
 import { teamlidRoute } from '@/lib/auth/team';
 import { leesBody } from '@/lib/agenda/api';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
 import { appleStatus, koppelAccount, normAppWachtwoord, normAppleId } from '@/lib/apple-agenda/koppeling';
 import { appleFoutAntwoord, fout, json } from '@/lib/apple-agenda/api';
+import { syncSlAgenda } from '@/lib/apple-agenda/sl-sync';
 import type { ExternStatus } from '@/lib/agenda/extern-types';
 
 export const runtime = 'nodejs';
@@ -34,6 +36,8 @@ export const POST = teamlidRoute(async (request, _ctx, lid) => {
   const service = createServiceRoleClient(lid.bewijs);
   try {
     await koppelAccount(service, lid.userId, appleId, wachtwoord);
+    // Meteen de agenda "Studio Levant" in iCloud maken en vullen (0046), na het antwoord.
+    after(() => syncSlAgenda(service, lid.userId).then(() => undefined));
     return json(await status(service, lid.userId));
   } catch (e) {
     return appleFoutAntwoord(e);
