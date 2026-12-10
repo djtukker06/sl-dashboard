@@ -138,6 +138,21 @@ function Agenda({
   // en of je eigen afspraken getoond worden.
   const [google, setGoogle] = useState<{ sleutel: string; events: Afspraak[]; fouten: { accountId: string; melding: string }[] } | null>(null);
   const [gStatus, setGStatus] = useState<ExternStatus | null>(null);
+  // Schakelaars (tonen/kleur) die nog onderweg zijn naar de server. Een antwoord dat eerder
+  // vertrok (ophalen bij terugkomen in het tabblad, of een andere schakelaar) mag ze niet
+  // terugdraaien: dan verdween een net aangeklikte agenda weer.
+  const openWijzigingen = useRef(new Map<string, { id: string; w: AgendaWijziging }>());
+  const metOpenWijzigingen = useCallback((s: ExternStatus | null): ExternStatus | null => {
+    if (!s || !openWijzigingen.current.size) return s;
+    const open = [...openWijzigingen.current.values()];
+    return {
+      ...s,
+      accounts: s.accounts.map((acc) => ({
+        ...acc,
+        agendas: acc.agendas.map((a) => open.filter((o) => o.id === a.id).reduce((x, o) => ({ ...x, ...o.w }), a))
+      }))
+    };
+  }, []);
   const [beheerOpen, setBeheerOpen] = useState(googleUitkomst === 'gekoppeld');
   const [eigenZichtbaar, setEigenZichtbaar] = useState(true);
 
@@ -228,8 +243,28 @@ function Agenda({
       .bereik(van, tot)
       .then((r) => {
         if (weg) return;
-        setGoogle({ sleutel: s, events: r.events, fouten: r.fouten });
-        setGStatus(r.status);
+        // Een agenda (of een hele bron) die deze keer niet lukte: de vorige afspraken laten staan
+        // in plaats van ze te laten verdwijnen (anders lijkt de agenda even uit te staan).
+        const mislukt = new Set(r.mislukt ?? []);
+        const bronWeg = new Set(r.mislukteBronnen ?? []);
+        const houd = (e: Afspraak) => Boolean(e.extern && (mislukt.has(e.extern.agendaId) || bronWeg.has(e.extern.bron)));
+        setGoogle((g) => ({
+          sleutel: s,
+          events: [...r.events, ...(g?.sleutel === s && (mislukt.size || bronWeg.size) ? g.events.filter(houd) : [])],
+          fouten: r.fouten
+        }));
+        setGStatus((oud) => {
+          // Een bron die niet antwoordde: zijn accounts en schakelaars zoals ze waren.
+          const nieuw: ExternStatus =
+            oud && bronWeg.size
+              ? {
+                  google: bronWeg.has('google') ? oud.google : r.status.google,
+                  apple: bronWeg.has('apple') ? oud.apple : r.status.apple,
+                  accounts: [...r.status.accounts.filter((a) => !bronWeg.has(a.bron)), ...oud.accounts.filter((a) => bronWeg.has(a.bron))]
+                }
+              : r.status;
+          return metOpenWijzigingen(nieuw);
+        });
       })
       .catch(() => {
         if (!weg) setGoogle((g) => (g?.sleutel === s ? g : { sleutel: s, events: [], fouten: [] }));
@@ -237,7 +272,7 @@ function Agenda({
     return () => {
       weg = true;
     };
-  }, [van, tot, teller]);
+  }, [van, tot, teller, metOpenWijzigingen]);
 
   useEffect(() => {
     let weg = false;
@@ -354,6 +389,8 @@ function Agenda({
       const vorige = gStatus;
       const pas = (s: ExternStatus | null) =>
         s && { ...s, accounts: s.accounts.map((acc) => ({ ...acc, agendas: acc.agendas.map((a) => (a.id === agenda.id ? { ...a, ...w } : a)) })) };
+      const sleutelW = `${agenda.id}|${Object.keys(w).join(',')}`;
+      openWijzigingen.current.set(sleutelW, { id: agenda.id, w });
       setGStatus(pas);
       // Kleur meteen ook op de al geladen afspraken (behalve die met een eigen kleur in Google).
       if (w.kleur) {
@@ -367,15 +404,17 @@ function Agenda({
       }
       try {
         const nieuw = await externApi.agenda(agenda.bron, agenda.id, w);
-        setGStatus((s) => metBron(s, agenda.bron, nieuw));
+        openWijzigingen.current.delete(sleutelW);
+        setGStatus((s) => metOpenWijzigingen(metBron(s, agenda.bron, nieuw)));
         // Aangezet: de afspraken van die agenda nu ophalen.
         if (w.zichtbaar) setTeller((t) => t + 1);
       } catch (e) {
-        setGStatus(vorige);
+        openWijzigingen.current.delete(sleutelW);
+        setGStatus(metOpenWijzigingen(vorige));
         toast(e instanceof Error ? e.message : 'Opslaan mislukt.', { fout: true });
       }
     },
-    [gStatus, toast]
+    [gStatus, toast, metOpenWijzigingen]
   );
   const vernieuwAccount = useCallback(
     async (account: ExternAccount) => {

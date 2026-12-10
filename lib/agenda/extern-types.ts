@@ -49,6 +49,10 @@ export interface ExternBereik {
   events: Afspraak[];
   /** Accounts die niet geladen konden worden (met de reden), om te melden. */
   fouten: { accountId: string; melding: string }[];
+  /** Agenda's (id) die deze keer niet geladen konden worden: de browser houdt hun vorige afspraken. */
+  mislukt?: string[];
+  /** Bronnen die helemaal niet geladen konden worden (alleen in de browser samengesteld). */
+  mislukteBronnen?: ExternBron[];
 }
 
 export type AgendaWijziging = { zichtbaar?: boolean; inFeed?: boolean; kleur?: string };

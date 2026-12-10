@@ -46,17 +46,21 @@ export const externApi = {
     let status: ExternStatus = { google: null, apple: null, accounts: [] };
     const events: Afspraak[] = [];
     const fouten: ExternBereik['fouten'] = [];
+    const mislukt: string[] = [];
+    const mislukteBronnen: ExternBron[] = [];
     if (g.status === 'fulfilled') {
       status = metBron(status, 'google', g.value.status);
       events.push(...g.value.events);
       fouten.push(...g.value.fouten);
-    }
+      mislukt.push(...(g.value.mislukt ?? []));
+    } else mislukteBronnen.push('google');
     if (a.status === 'fulfilled') {
       status = metBron(status, 'apple', a.value.status);
       events.push(...a.value.events);
       fouten.push(...a.value.fouten);
-    }
-    return { status, events, fouten };
+      mislukt.push(...(a.value.mislukt ?? []));
+    } else mislukteBronnen.push('apple');
+    return { status, events, fouten, mislukt, mislukteBronnen };
   },
   afspraak: (id: string) => (isGoogleId(id) ? googleApi.afspraak(id) : api<{ event: Afspraak }>(`/api/apple-agenda/afspraken/${enc(id)}`)),
   maak: (bron: ExternBron, agendaId: string, b: AfspraakInvoer) =>

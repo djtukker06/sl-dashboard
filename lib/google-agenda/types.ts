@@ -37,6 +37,8 @@ export interface GoogleBereik {
   events: import('../agenda/types').Afspraak[];
   /** Agenda's die niet geladen konden worden (met de reden), om te melden. */
   fouten: { accountId: string; melding: string }[];
+  /** Agenda's (id) die deze keer niet geladen konden worden: de browser houdt hun vorige afspraken. */
+  mislukt?: string[];
 }
 
 /** De uitkomst in ?google=… na het koppelen (terug op /agenda). */
