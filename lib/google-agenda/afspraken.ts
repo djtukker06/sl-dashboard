@@ -89,6 +89,7 @@ export async function googleBereik(service: SupabaseClient, userId: string, van:
   const eind = amsterdamNaarMoment(plusDagen(tot, 1)).toISOString();
   const fouten: GoogleBereik['fouten'] = [];
   const events: Afspraak[] = [];
+  const mislukt: string[] = [];
 
   await Promise.all(
     accounts.map(async (account) => {
@@ -107,7 +108,10 @@ export async function googleBereik(service: SupabaseClient, userId: string, van:
             const af = naarAfspraak(ev, weergave(r.value.a));
             if (af) events.push(af);
           }
-        } else if (!gemeld) {
+        } else {
+          mislukt.push(eigen[res.indexOf(r)].id);
+        }
+        if (r.status === 'rejected' && !gemeld) {
           gemeld = true;
           const e = r.reason;
           if (!(e instanceof GoogleAgendaFout) || e.code === 'google') logFout('[google-agenda] afspraken ophalen', e instanceof GoogleAgendaFout ? `${e.code} ${e.detail}` : e);
@@ -124,7 +128,7 @@ export async function googleBereik(service: SupabaseClient, userId: string, van:
   const verouderd = accounts.filter(
     (a) => a.fout !== 'opnieuw_koppelen' && (!a.lijst_bijgewerkt_op || Date.now() - Date.parse(a.lijst_bijgewerkt_op) > LIJST_VERVERS_MS)
   );
-  return { status, events, fouten, verouderd };
+  return { status, events, fouten, mislukt, verouderd };
 }
 
 /** De agendalijsten die lang niet zijn ververst opnieuw ophalen (na het antwoord, best effort). */

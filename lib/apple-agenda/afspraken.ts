@@ -77,6 +77,40 @@ async function lijstEvents(v: Verbinding, agenda: AgendaRij, van: Date, tot: Dat
   return uit;
 }
 
+/** Hoeveel agenda's van één account tegelijk bij iCloud worden opgevraagd. */
+const TEGELIJK = 3;
+
+/** Zoals Promise.allSettled, maar hooguit TEGELIJK tegelijk (volgorde blijft gelijk). */
+async function gespreid<T, R>(lijst: T[], fn: (x: T) => Promise<R>): Promise<PromiseSettledResult<R>[]> {
+  const uit: PromiseSettledResult<R>[] = new Array(lijst.length);
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(TEGELIJK, lijst.length) }, async () => {
+      while (i < lijst.length) {
+        const n = i++;
+        try {
+          uit[n] = { status: 'fulfilled', value: await fn(lijst[n]) };
+        } catch (reason) {
+          uit[n] = { status: 'rejected', reason };
+        }
+      }
+    })
+  );
+  return uit;
+}
+
+/** iCloud hapert soms even (te veel verzoeken, time-out, 5xx): tot twee keer opnieuw, met een korte pauze. */
+async function metHerkansing<T>(fn: () => Promise<T>): Promise<T> {
+  for (let poging = 0; ; poging++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (poging >= 2 || !(e instanceof AppleAgendaFout && e.code === 'icloud')) throw e;
+      await new Promise((klaar) => setTimeout(klaar, 400 * (poging + 1) ** 2));
+    }
+  }
+}
+
 /**
  * Afspraken van je zichtbare Apple-agenda's die [van, tot] raken (Amsterdamse dagen), plus de
  * status voor de schakelaars. Een account dat niet werkt staat in `fouten`; de rest laadt.
@@ -89,6 +123,7 @@ export async function appleBereik(service: SupabaseClient, userId: string, van: 
   const eind = amsterdamNaarMoment(plusDagen(tot, 1));
   const fouten: ExternBereik['fouten'] = [];
   const events: Afspraak[] = [];
+  const mislukt: string[] = [];
 
   await Promise.all(
     accounts.map(async (account) => {
@@ -99,11 +134,13 @@ export async function appleBereik(service: SupabaseClient, userId: string, van: 
         return;
       }
       const v: Verbinding = { account, service };
-      const res = await Promise.allSettled(eigen.map((a) => lijstEvents(v, a, begin, eind, metCache)));
+      // Niet alle agenda's tegelijk (iCloud remt dan af) en een hapering één keer opnieuw.
+      const res = await gespreid(eigen, (a) => metHerkansing(() => lijstEvents(v, a, begin, eind, metCache)));
       let gemeld = false;
-      for (const r of res) {
+      for (const [i, r] of res.entries()) {
         if (r.status === 'fulfilled') events.push(...r.value);
-        else if (!gemeld) {
+        else mislukt.push(eigen[i].id);
+        if (r.status === 'rejected' && !gemeld) {
           gemeld = true;
           const e = r.reason;
           if (!(e instanceof AppleAgendaFout) || e.code === 'icloud') logFout('[apple-agenda] afspraken ophalen', e instanceof AppleAgendaFout ? `${e.code} ${e.detail}` : e);
@@ -117,7 +154,7 @@ export async function appleBereik(service: SupabaseClient, userId: string, van: 
     (a) => a.fout !== 'opnieuw_koppelen' && (!a.lijst_bijgewerkt_op || Date.now() - Date.parse(a.lijst_bijgewerkt_op) > LIJST_VERVERS_MS)
   );
   // Status na het ophalen: een account kan intussen "opnieuw koppelen" zijn geworden.
-  return { status: { apple: s.status, google: null, accounts: naarAccounts(accounts, agendas) }, events, fouten, verouderd };
+  return { status: { apple: s.status, google: null, accounts: naarAccounts(accounts, agendas) }, events, fouten, mislukt, verouderd };
 }
 
 // ---------------------------------------------------------------------------------
