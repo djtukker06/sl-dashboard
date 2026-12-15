@@ -17,6 +17,7 @@ import { DashboardTaken } from '@/components/taken/DashboardTaken';
 import { BackupWaarschuwing } from '@/components/dashboard/BackupWaarschuwing';
 import { ScratchpadWidget } from '@/components/dashboard/ScratchpadWidget';
 import { SocialKaart } from '@/components/dashboard/SocialKaart';
+import { DomeinKnop } from '@/components/domeinen/DomeinKnop';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Dashboard · Studio Levant' };
@@ -49,6 +50,8 @@ export default async function DashboardPage() {
             Nieuwe prijsopgave
           </Link>
           <BonnetjeKnop />
+          {/* Domeincheck (0047): bezette domeinen volgen, melding als er één vrijkomt. */}
+          <DomeinKnop />
           {/* Alleen je eigen mailbox; de mailcheck houdt de rest van de pagina niet op. */}
           <Suspense fallback={null}>
             <NieuweMailKnop lid={lid} />

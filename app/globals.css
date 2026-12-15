@@ -928,6 +928,20 @@ button.betaal-pill:focus-visible { outline: none; box-shadow: var(--sl-focus); }
 }
 .tk-akkoord-melding .betaal-form-knoppen { margin-top: 12px; }
 
+/* Domeincheck (components/domeinen, migratie 0047): venster vanaf het dashboard en de melding */
+.dc-venster { width: min(440px, calc(100vw - 32px)); }
+.dc-venster .betaalcheck-kop { margin-bottom: 4px; }
+.dc-form { display: flex; gap: 8px; margin-bottom: 10px; }
+.dc-form .ag-veld { flex: 1; min-width: 0; }
+.dc-lijst { list-style: none; margin: 6px 0 0; padding: 0; }
+.dc-lijst li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+.dc-naam { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; font-size: 14px; }
+.dc-naam small { font-size: 12px; color: var(--sl-muted); }
+.dc-knop-vrij { border-color: rgba(124, 178, 128, 0.7); color: #a9d3ac; }
+.dc-melding { border-color: rgba(124, 178, 128, 0.75); box-shadow: 0 0 0 1px rgba(124, 178, 128, 0.35), 0 18px 50px rgba(0, 0, 0, 0.5); }
+.dc-melding .bh-label { color: #a9d3ac; }
+.dc-melding-domein { color: #a9d3ac; font-size: 16px; }
+
 /* Akkoord vooraf: controlescherm op /facturen/terugkerend */
 .tk-controle { border-color: var(--cream-faint); }
 .tk-controle-kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }

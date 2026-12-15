@@ -12,6 +12,7 @@ import { ContextMenuProvider } from '@/components/shell/ContextMenu';
 import { AfspraakMeldingen } from '@/components/agenda/AfspraakMeldingen';
 import { BetaalCheck } from '@/components/facturen/BetaalCheck';
 import { AkkoordMelding } from '@/components/facturen/AkkoordMelding';
+import { DomeinMelding } from '@/components/domeinen/DomeinMelding';
 import { PrivacyGedrag } from '@/components/shell/Privacymodus';
 import { IntroScript } from '@/components/login/IntroScript';
 import { WELKOM_SCRIPT } from '@/lib/shell/welkom';
@@ -82,9 +83,11 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       {/* Meldingen 10 en 1 minuut vóór een afspraak (aan te zetten onder Agenda → Agenda's). */}
       {!lid.overgang && <AfspraakMeldingen />}
       {/* Meldingen rechtsonder, onder elkaar: akkoord vooraf voor terugkerende facturen, en een
-          week na versturen "Is factuur … betaald?" (alleen met het vinkje Boekhouding). */}
+          week na versturen "Is factuur … betaald?" (alleen met het vinkje Boekhouding), en de
+          domeincheck (0047): een gevolgd domein is vrijgekomen. */}
       {!lid.overgang && (
         <div className="sl-meldingen">
+          <DomeinMelding />
           <AkkoordMelding />
           {lid.boekhouding && <BetaalCheck />}
         </div>
