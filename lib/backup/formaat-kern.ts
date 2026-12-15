@@ -246,6 +246,8 @@ export const TABELLEN: TabelDef[] = [
   { naam: 'user_mailboxes', pk: ['user_id'] },
   { naam: 'mailboxen', pk: ['id'] },
   { naam: 'app_instellingen', pk: ['id'] },
+  // Domeincheck (0047): domeinen die we in de gaten houden.
+  { naam: 'domeinen', pk: ['id'] },
   { naam: 'audit_log', pk: ['id'], alleenToevoegen: true },
   { naam: 'backup_runs', pk: ['id'] },
   { naam: 'backup_bestanden', pk: ['bucket', 'pad'] },

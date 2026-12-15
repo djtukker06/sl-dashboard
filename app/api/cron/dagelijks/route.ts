@@ -5,6 +5,8 @@ import { verwerkTerugkerend, type Uitkomst } from '@/lib/invoice/terugkerend';
 import { vandaagNL } from '@/lib/invoice/nummer';
 import { isVerstuurTijd } from '@/lib/invoice/terugkerend-kern';
 import { syncSlVoorTeam } from '@/lib/apple-agenda/sl-sync';
+import { controleerEnBewaar } from '@/lib/domeinen/check';
+import { tabelOntbreekt } from '@/lib/db/ontbreekt';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,6 +50,10 @@ export const GET = cronRoute('dagelijks', async (_request, { service, bron }) =>
   }
   // Vangnet: de agenda "Studio Levant" in iCloud bij iedereen gelijktrekken (0046).
   await syncSlVoorTeam(service).catch((e) => logFout('[cron] Studio Levant-agenda', e));
+  // Vangnet voor de domeincheck (0047; normaal elke 3 uur via /api/cron/domeinen).
+  await controleerEnBewaar(service).catch((e) => {
+    if (!tabelOntbreekt(e)) logFout('[cron] domeinen', e);
+  });
 
   return { status: backup.status === 'mislukt' ? 'backup_mislukt' : 'ok', heartbeat: hb, backup, facturen };
 });
