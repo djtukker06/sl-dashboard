@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Teamlid } from '@/lib/auth/team';
-import { siteUrl } from '@/lib/auth/site';
+import { deelUrl } from '@/lib/auth/site';
 import { kolomOntbreekt } from '@/lib/db/ontbreekt';
 import { logFout } from '@/lib/log';
 import { MailFout } from '@/lib/mail/fout';
@@ -253,7 +253,7 @@ export interface VerstuurResultaat {
 }
 
 function ondertekenUrl(token: string): string {
-  const site = siteUrl(null);
+  const site = deelUrl();
   if (!site) throw new TekenFout(503, 'Het adres van deze site is niet ingesteld (NEXT_PUBLIC_SITE_URL).');
   return `${site}/ondertekenen/${token}`;
 }

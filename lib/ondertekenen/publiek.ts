@@ -4,7 +4,7 @@ import { after } from 'next/server';
 import { logAudit } from '@/lib/audit';
 import { clientIp, hashKort } from '@/lib/auth/hash';
 import { controleerLimieten, registreerPoging } from '@/lib/auth/inlogpogingen';
-import { siteUrl } from '@/lib/auth/site';
+import { deelUrl } from '@/lib/auth/site';
 import { logFout } from '@/lib/log';
 import { systeemClient } from '@/lib/supabase/systeem';
 import { beeldenVoorPdf, haalBeeld } from './beelden';
@@ -308,7 +308,7 @@ export async function onderteken(token: string, cookie: string | undefined, invo
     const cfg = await afzenderConfig(sb, toegang.mailbox_id).catch(() => null);
     if (!cfg) return;
     const d = { ...mailDoc(doc), naam };
-    const site = siteUrl(null);
+    const site = deelUrl();
     await Promise.all([
       stuurGetekend(cfg, d, op, { naam: pdfNaam(doc.inhoud!.titel, d.bedrijfsnaam), inhoud: pdf })
         .then(() => leg(sb, doc.id, 'kopie_gemaild'))
