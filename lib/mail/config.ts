@@ -2,6 +2,7 @@ import 'server-only';
 import type { Teamlid } from '@/lib/auth/team';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
 import { tabelOntbreekt } from '@/lib/db/ontbreekt';
+import { afzenderNaam } from './afzender';
 import { envMailboxKeuze } from './envkeuze';
 
 // Instellingen van de mailkoppeling (Namecheap Private Email). Alleen env-var-namen staan
@@ -22,7 +23,8 @@ import { envMailboxKeuze } from './envkeuze';
 //   MAIL_USER, MAIL_PASSWORD                verplicht
 //   MAIL_IMAP_HOST (mail.privateemail.com), MAIL_IMAP_PORT (993, SSL)
 //   MAIL_SMTP_HOST (mail.privateemail.com), MAIL_SMTP_PORT (465, SSL)
-//   MAIL_FROM_NAME (Studio Levant), MAIL_HANDTEKENING (optioneel, "\n" = nieuwe regel)
+//   MAIL_FROM_NAME (Studio Levant; telt niet voor @studio-levant.nl, zie afzender.ts),
+//   MAIL_HANDTEKENING (optioneel, "\n" = nieuwe regel)
 //   MAIL_ENV_USER_ID (optioneel): user-id (uuid) van het account dat de env-mailbox krijgt
 
 const STANDAARD_HOST = 'mail.privateemail.com';
@@ -55,7 +57,7 @@ export function envMailConfig(): MailConfig | null {
     smtpPort: poort(process.env.MAIL_SMTP_PORT, 465),
     user,
     password,
-    fromName: process.env.MAIL_FROM_NAME?.trim() || 'Studio Levant',
+    fromName: afzenderNaam(user, process.env.MAIL_FROM_NAME) || 'Studio Levant',
     handtekening: (process.env.MAIL_HANDTEKENING || '').replace(/\\n/g, '\n').trim()
   };
 }
@@ -134,7 +136,7 @@ export function configUitRij(rij: ServerRij, wachtwoord: string): MailConfig {
     smtpPort: rij.smtp_port,
     user: rij.email,
     password: wachtwoord,
-    fromName: rij.from_name || '',
+    fromName: afzenderNaam(rij.email, rij.from_name),
     handtekening: rij.handtekening || ''
   };
 }

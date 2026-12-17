@@ -22,9 +22,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const laad = (...p) => import(pathToFileURL(path.join(ROOT, ...p)).href);
 
 // TS laden vereist type-stripping (Node >= 22.6). Zo nodig opnieuw starten met de vlag.
-let kluis, netwerk, account, model, providers, fout, pogingen, envkeuze, zicht;
+let kluis, netwerk, account, model, providers, fout, pogingen, envkeuze, zicht, afzender;
 try {
   zicht = await laad("lib", "mail", "zichtbaarheid.ts");
+  afzender = await laad("lib", "mail", "afzender.ts");
   providers = await laad("lib", "mail", "providers.ts");
   fout = await laad("lib", "mail", "fout.ts");
   pogingen = await laad("lib", "mail", "pogingen.ts");
@@ -384,6 +385,17 @@ test("label, kleur, zichtbaarheid, afzendernaam en handtekening controleren", ()
   assert.equal(zicht.valideerMailboxMeta({ fromName: "A\r\nBcc: x" }).waarde.fromName, "A Bcc: x");
   // Alleen meegestuurde velden, onbekende velden tellen niet mee.
   assert.deepEqual(zicht.valideerMailboxMeta({ wachtwoord_enc: "v1:x", eigenaar_id: mark }), { ok: true, waarde: {} });
+});
+test("afzendernaam: @studio-levant.nl ligt vast, andere adressen houden de ingestelde naam", () => {
+  const n = afzender.afzenderNaam;
+  assert.equal(n("info@studio-levant.nl", "Bram"), "Info - Studio Levant");
+  assert.equal(n(" Bram@Studio-Levant.nl ", ""), "Bram - Studio Levant");
+  assert.equal(n("bram.huiskes@studio-levant.nl", null), "Bram Huiskes - Studio Levant");
+  assert.equal(n("iemand@gmail.com", "Bram"), "Bram");
+  assert.equal(n("iemand@gmail.com", null), "");
+  assert.equal(afzender.vasteAfzenderNaam("x@nep-studio-levant.nl"), null);
+  assert.equal(afzender.vasteAfzenderNaam("info@studio-levant.nl.evil.com"), null);
+  assert.equal(afzender.vasteAfzenderNaam("@studio-levant.nl"), null);
 });
 test("standaardlabel, kleuren en mailbox-id's", () => {
   assert.equal(zicht.standaardLabel("info@studio-levant.nl"), "Info");

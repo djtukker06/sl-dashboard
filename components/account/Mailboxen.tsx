@@ -3,6 +3,7 @@
 import { useId, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import type { EigenInbox, MailboxenOverzicht } from '@/lib/mail/beheer';
+import { vasteAfzenderNaam } from '@/lib/mail/afzender';
 import { MAILBOX_KLEUREN, volgendeKleur } from '@/lib/mail/zichtbaarheid';
 import { leegMailCache, MailboxSnelKoppelen } from './MailboxSnelKoppelen';
 
@@ -269,6 +270,7 @@ function InboxKaart({
   const [label, setLabel] = useState(i.label);
   const [kleur, setKleur] = useState(i.kleur);
   const [fromName, setFromName] = useState(i.fromName);
+  const vasteNaam = vasteAfzenderNaam(i.email);
   const [handtekening, setHandtekening] = useState(i.handtekening);
   const [bezigHier, setBezigHier] = useState(false);
   const team = i.zichtbaarheid === 'team';
@@ -382,7 +384,14 @@ function InboxKaart({
           </fieldset>
           <label className="ag-label">
             Afzendernaam
-            <input className="ag-veld" value={fromName} maxLength={120} placeholder="Bijvoorbeeld Studio Levant" onChange={(e) => setFromName(e.target.value)} />
+            <input
+              className="ag-veld"
+              value={vasteNaam ?? fromName}
+              maxLength={120}
+              placeholder="Bijvoorbeeld Studio Levant"
+              disabled={vasteNaam !== null}
+              onChange={(e) => setFromName(e.target.value)}
+            />
           </label>
           <label className="ag-label">
             Handtekening (optioneel)

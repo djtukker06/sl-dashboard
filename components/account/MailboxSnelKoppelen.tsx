@@ -9,6 +9,7 @@ import {
   valideerMailbox,
   type MailboxStatus
 } from '@/lib/account/types';
+import { vasteAfzenderNaam } from '@/lib/mail/afzender';
 import { vasteInstellingen } from '@/lib/mail/providers';
 import { MAILBOX_KLEUREN, standaardLabel } from '@/lib/mail/zichtbaarheid';
 
@@ -123,6 +124,7 @@ export function MailboxSnelKoppelen({
       eigen.smtpPort === servers.smtpPort
   );
 
+  const vasteNaam = vasteAfzenderNaam(email);
   const provider = vasteInstellingen(email);
   const providerHint =
     provider.soort === 'microsoft'
@@ -266,9 +268,10 @@ export function MailboxSnelKoppelen({
               Afzendernaam
               <input
                 className="ag-veld"
-                value={fromName}
+                value={vasteNaam ?? fromName}
                 maxLength={120}
                 placeholder="Standaard je naam"
+                disabled={vasteNaam !== null}
                 onChange={(e) => setFromName(e.target.value)}
               />
             </label>

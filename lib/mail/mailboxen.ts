@@ -4,6 +4,7 @@ import type { Teamlid } from '@/lib/auth/team';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
 import { tabelOntbreekt } from '@/lib/db/ontbreekt';
 import { teamProfielen } from '@/lib/team/profielen';
+import { afzenderNaam } from './afzender';
 import { configUitRij, eigenMailboxRij, envMailConfig, magEnvMailbox, type MailConfig, type MailboxRij } from './config';
 import { ontsleutel, ontsleutelMailbox } from './kluis';
 import {
@@ -85,7 +86,7 @@ function uitRij(rij: MailboxenRij, viewerId: string, namen: Map<string, string>)
     vanMij: rij.eigenaar_id === viewerId,
     eigenaarNaam: namen.get(rij.eigenaar_id) ?? 'Teamlid',
     standaard: false,
-    fromName: rij.from_name || '',
+    fromName: afzenderNaam(rij.email, rij.from_name),
     handtekening: rij.handtekening || '',
     leesbaar: wachtwoord !== null,
     eigenaarId: rij.eigenaar_id,
@@ -112,7 +113,7 @@ function uitOudeRij(lid: Teamlid, rij: MailboxRij): Mailbox {
     vanMij: true,
     eigenaarNaam: lid.profiel.naam,
     standaard: false,
-    fromName: rij.from_name || '',
+    fromName: afzenderNaam(rij.email, rij.from_name),
     handtekening: rij.handtekening || '',
     leesbaar: wachtwoord !== null,
     eigenaarId: lid.userId,
