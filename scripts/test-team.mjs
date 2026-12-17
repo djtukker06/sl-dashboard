@@ -117,12 +117,15 @@ const bewaar = { ...process.env };
 function metEnv(env, fn) {
   delete process.env.NEXT_PUBLIC_SITE_URL;
   delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  delete process.env.VERCEL_ENV;
   Object.assign(process.env, env);
   try {
     fn();
   } finally {
     process.env.NEXT_PUBLIC_SITE_URL = bewaar.NEXT_PUBLIC_SITE_URL;
     process.env.VERCEL_PROJECT_PRODUCTION_URL = bewaar.VERCEL_PROJECT_PRODUCTION_URL;
+    delete process.env.VERCEL_ENV;
+    if (bewaar.VERCEL_ENV !== undefined) process.env.VERCEL_ENV = bewaar.VERCEL_ENV;
     if (bewaar.NEXT_PUBLIC_SITE_URL === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
     if (bewaar.VERCEL_PROJECT_PRODUCTION_URL === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
   }
@@ -142,6 +145,15 @@ test("preview-URL van Vercel mag niet", () =>
   metEnv({ VERCEL_PROJECT_PRODUCTION_URL: "studio-levant.vercel.app" }, () =>
     assert.equal(site.siteUrl("https://studio-levant-git-x.vercel.app"), null),
   ));
+test("deellinks: live altijd crm.studio-levant.nl, daarbuiten de instelling", () => {
+  const env = { NEXT_PUBLIC_SITE_URL: "https://sl-dashboard-delta.vercel.app" };
+  metEnv({ ...env, VERCEL_ENV: "production" }, () => {
+    assert.equal(site.deelUrl(), "https://crm.studio-levant.nl");
+    assert.equal(site.siteUrl(null), "https://sl-dashboard-delta.vercel.app");
+  });
+  metEnv({ ...env, VERCEL_ENV: "preview" }, () => assert.equal(site.deelUrl(), "https://sl-dashboard-delta.vercel.app"));
+  metEnv({}, () => assert.equal(site.deelUrl(), null));
+});
 test("http (niet-localhost) telt niet", () =>
   metEnv({ NEXT_PUBLIC_SITE_URL: "http://backoffice.studio-levant.nl" }, () => assert.equal(site.siteUrl(null), null)));
 

@@ -32,3 +32,15 @@ export function siteUrl(formOrigin: string | null): string | null {
   const o = origin(formOrigin);
   return o && toegestaneOrigins().includes(o) ? o : null;
 }
+
+/** Het adres waarop klanten en het team de live backoffice kennen. */
+const LIVE_DOMEIN = 'https://crm.studio-levant.nl';
+
+/**
+ * Basis-URL voor links die we delen (E-sign): live altijd het eigen domein, daarbuiten
+ * (preview, lokaal) siteUrl(). Los van NEXT_PUBLIC_SITE_URL, want die zit ook vast aan de
+ * redirect-URI's van Google, Drive en Meta en aan de allowlist van Supabase.
+ */
+export function deelUrl(): string | null {
+  return process.env.VERCEL_ENV === 'production' ? LIVE_DOMEIN : siteUrl(null);
+}

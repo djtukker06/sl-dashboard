@@ -608,7 +608,8 @@ team klaar onder **PDF downloaden**, met een bewijspagina (tijdstip, IP-adres, a
   opmaak (`lib/ondertekenen/doc.ts`). Eén weergave (`weergave.ts`) voor scherm en PDF.
 
 Aanzetten: voer `supabase/UITVOEREN_0048.sql` en daarna `UITVOEREN_0049.sql` uit en zet `ONDERTEKEN_ENCRYPTION_KEY` in Vercel
-(en dezelfde waarde in `.env.local`). `NEXT_PUBLIC_SITE_URL` moet het echte adres zijn.
+(en dezelfde waarde in `.env.local`). Links gebruiken live altijd `https://crm.studio-levant.nl`
+(`deelUrl()` in `lib/auth/site.ts`), daarbuiten `NEXT_PUBLIC_SITE_URL`.
 
 Tests: `node scripts/test-ondertekenen.mjs` en `node scripts/test-rls.mjs` (0048, 0049).
 
