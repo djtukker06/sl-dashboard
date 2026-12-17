@@ -98,6 +98,8 @@ bestand staat een controletabel (elke regel `ok`) en wie er toegang heeft.
 | `0025_crm_opvolging.sql` | opvolgen: `clients.volgende_stap` (max. 200 tekens) en `clients.opvolgen_op` (datum), `client_notes.soort` (`notitie`/`status`, bestaande notities worden `notitie`) en index `clients_opvolgen_idx`. Alleen kolommen; RLS en facturen ongewijzigd. De app werkt ook vóór 0025 (opvolgen verborgen) |
 | `0026_beveiliging_mailboxen_backups.sql` | **mailboxen** (meerdere inboxen per teamlid, naam/kleur/volgorde, `prive`/`team`; bestaande `user_mailboxes` één keer overgezet; RLS aan, geen policies, alleen de server), **2FA in RLS** (`is_teamlid()`: wie een geverifieerde factor heeft, ziet alleen data met een aal2-sessie; wie geen factor heeft valt niet buiten tenzij "streng"), `app_instellingen` (noodstop `tfa_rls`, `tfa_rls_streng`), `toegang_status()`, `is_eigenaar()`, **audit_log** (alleen de eigenaar leest; niemand wijzigt of wist, trigger; `audit_opruimen()` na 400 dagen), `inlog_pogingen` (alleen hashes, alleen de server), **backup_runs**, `backup_bestanden`, **heartbeat** (alleen de eigenaar leest) en `backup_tabellen()`. Alleen toevoegend; facturen ongewijzigd. De app werkt ook vóór 0026 |
 | `0035_google_agenda_en_website.sql` | Google Agenda per teamlid: `google_agenda_accounts` (Google-account + versleuteld refresh token) en `google_agendas` (naam, kleur, tonen, in de agenda-link); RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`, alleen de server. Plus `clients.website` (max. 300 tekens). Uitvoeren: `supabase/UITVOEREN_0035.sql`. De app werkt ook vóór 0035 (koppelen en website verborgen/met melding) |
+| `0048_ondertekenen.sql` | E-sign: `onderteken_documenten`, `onderteken_toegang` (link en code, gehasht/versleuteld) en `onderteken_gebeurtenissen` (logboek, alleen toevoegen), plus de privé-bucket `ondertekend`. RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. Triggers leggen een verstuurde tekst en een ondertekend document vast, ook voor de service-role. Uitvoeren: `supabase/UITVOEREN_0048.sql` |
+| `0049_document_editor.sql` | Documenten en sjablonen bewerken: `onderteken_sjablonen` (aangepaste en eigen sjablonen; de originelen staan in de code) en de privé-bucket `documentbeelden` (screenshots, bestandsnaam = SHA-256). RLS aan, alleen de server. Na 0048. Uitvoeren: `supabase/UITVOEREN_0049.sql` |
 | `0023_projectstatus.sql` | projectenbord: status `voorbereiding`/`bezig`/`wachten`/`afgerond` (`gepland` → `voorbereiding`, standaard `voorbereiding`), kolom `status_sinds` met trigger (zet "nu" bij elke statuswijziging; bestaande projecten krijgen hun laatste wijziging), indexen op status + status_sinds en deadline. RLS ongewijzigd |
 
 **Uitvoeren:** Supabase-dashboard → je project → **SQL Editor** → *New query* → plak het hele
@@ -177,6 +179,7 @@ onder **Project Settings → Environment Variables** (Production én Preview):
 | `DRIVE_ENCRYPTION_KEY` | nee | Eigen sleutel (32 bytes, base64) voor het Drive-refresh token. Leeg = `MAIL_ENCRYPTION_KEY` wordt gebruikt. Wijzigen = Drive opnieuw koppelen |
 | `CHROME_PATH` | nee, alleen lokaal | Eigen Chrome/Chromium voor social-exports tijdens `npm run dev` |
 | `BACKUP_ENCRYPTION_KEY` | voor back-ups | 32 bytes, base64 (`openssl rand -base64 32`). Versleutelt elke back-up (AES-256-GCM). Zonder sleutel geen back-up (de run wordt "mislukt"). **Ook in je wachtwoordmanager bewaren**: zonder deze sleutel zijn de back-ups onbruikbaar. Alleen Production |
+| `ONDERTEKEN_ENCRYPTION_KEY` | voor E-sign | 32 bytes, base64 (`openssl rand -base64 32`). Versleutelt handtekeningen, bewijs, links en ondertekende PDF's (AES-256-GCM). Zonder sleutel kun je niets versturen of ondertekenen. **Ook in je wachtwoordmanager bewaren en nooit wijzigen**: zonder deze sleutel zijn ondertekende documenten niet meer te openen |
 | `CRON_SECRET` | voor keep-alive en back-ups | Geheim (min. 16 tekens, `openssl rand -base64 32`). Vercel Cron stuurt het zelf mee naar `/api/cron/*`; zonder waarde geven die routes 503. Zelfde waarde als het GitHub-secret `SL_CRON_SECRET` |
 | `MFA_AFDWINGEN` | nee | Leeg = 2FA verplicht (standaard). Alleen `uit` zet het verplicht **instellen** tijdelijk uit (noodgeval); wie al een apparaat heeft, vult nog steeds zijn code in |
 | `SESSIE_GEHEIM` | nee | Eigen sleutel voor de sessiecookie (3 dagen inactief / 14 dagen max). Leeg = afgeleid van `SUPABASE_SERVICE_ROLE_KEY` |
@@ -582,6 +585,41 @@ het team niet.
 Tests: `node --experimental-strip-types scripts/test-google-agenda.mjs` (omzetten van/naar
 Google, hele dagen, reeksen, rechten, links, standaardinstellingen, agenda-link) en
 `node scripts/test-rls.mjs` (0035: niemand behalve de server leest of wijzigt de tabellen).
+
+## E-sign: documenten laten ondertekenen
+
+Tab **E-sign** (`/documenten`): **Nieuw document** opent het sjabloon *Website analyse* in een
+editor die werkt als Word. Typ in het document zelf, neem de gegevens over van een klant, download
+de PDF of verstuur hem ter ondertekening. De ontvanger opent een persoonlijke link (`/ondertekenen/<token>`,
+zonder account), vult een code uit zijn e-mail in, leest het document en tekent (tekenen of
+typen). Alleen de opdrachtgever tekent. Daarna krijgt hij de PDF per mail en staat die voor het
+team klaar onder **PDF downloaden**, met een bewijspagina (tijdstip, IP-adres, apparaat, SHA-256).
+
+- **Vast na versturen.** De tekst wordt met een SHA-256 vastgelegd; de database weigert elke
+  wijziging. Iets aanpassen = intrekken en een nieuwe versie maken.
+- **Versleuteld.** Handtekening, bewijs, link en PDF: AES-256-GCM met `ONDERTEKEN_ENCRYPTION_KEY`,
+  gebonden aan het document. Bij elke download wordt gecontroleerd of de PDF nog precies klopt.
+- **Toegang.** Token van 256 bits (in de database alleen gehasht en versleuteld), code van 6
+  cijfers (10 minuten, 5 pogingen, op slot na 20 fouten), sessie van 2 uur. Na ondertekenen kan
+  de ontvanger zijn exemplaar nog 30 dagen ophalen.
+- **Soort handtekening.** Een elektronische handtekening met bewijs, geen *gekwalificeerde*
+  handtekening in de zin van eIDAS.
+- **Bewerken.** Alles is aan te passen: tekst, koppen, kolommen, tabellen, voorblad en screenshots
+  met oranje, genummerde cirkels. Een document bewaart zichzelf als concept. Klantgegevens zijn
+  *velden*: één keer invullen, overal goed. Tekst tussen `[haken]` is voorbeeldtekst; de editor
+  telt wat er nog open staat.
+- **Sjablonen** (`/documenten/sjablonen`). Ook elk sjabloon is zo te bewerken, voor het hele team.
+  Een nieuw sjabloon begint als kopie van *Website analyse*. Van een ingebouwd sjabloon kun je het
+  origineel terugzetten (`lib/ondertekenen/sjablonen/`). Verstuurde documenten veranderen nooit mee.
+- **Ondertekening.** Versturen kan alleen met een plek voor de handtekening (Invoegen,
+  Ondertekening). De analyse heeft die standaard niet, de overeenkomst wel.
+- **Veilig.** De server bouwt de tekst uit de browser opnieuw op uit een vaste lijst van knopen en
+  opmaak (`lib/ondertekenen/doc.ts`). Eén weergave (`weergave.ts`) voor scherm en PDF.
+
+Aanzetten: voer `supabase/UITVOEREN_0048.sql` en daarna `UITVOEREN_0049.sql` uit en zet `ONDERTEKEN_ENCRYPTION_KEY` in Vercel
+(en dezelfde waarde in `.env.local`). `NEXT_PUBLIC_SITE_URL` moet het echte adres zijn.
+
+Tests: `node scripts/test-ondertekenen.mjs` en `node scripts/test-rls.mjs` (0048, 0049).
 
 ## Klanten & projecten
 

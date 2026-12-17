@@ -9,6 +9,10 @@
     "app/api/quotes/**/route.ts": {
       "memory": 2048
     },
+    "app/api/ondertekenen/*/ondertekenen/route.ts": {
+      "memory": 2048,
+      "maxDuration": 60
+    },
     "app/api/social/projects/*/generate/route.ts": {
       "maxDuration": 300
     },

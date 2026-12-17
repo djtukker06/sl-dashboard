@@ -10,6 +10,8 @@ import { systeemBewijs, type SysteemDoel } from '@/lib/auth/team';
 //                    (die sessie is bewust nog geen teamlid met bewijs)
 //   'agendafeed'     de agenda-link (ICS) ophalen voor Apple/Google Agenda, alleen na
 //                    controle van het geheime token (lib/agenda/feed.ts)
+//   'ondertekenen'   de openbare ondertekenpagina van E-sign, alleen na controle van het geheime
+//                    token uit de link (lib/ondertekenen/publiek.ts)
 // Alleen een vaste lijst bestanden mag dit importeren (scripts/test-beveiliging.mjs controleert
 // dat); gebruik voor alles wat een gebruiker doet createServiceRoleClient(lid.bewijs).
 export function systeemClient(doel: SysteemDoel) {

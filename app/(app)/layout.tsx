@@ -26,6 +26,7 @@ import './taken.css';
 import './klanten.css';
 import './bestanden.css';
 import './notities.css';
+import './documenten.css';
 
 // Gedeelde shell voor alle ingelogde React-pagina's (dashboard, mail, agenda, boekhouding, account).
 // De social-module (statisch HTML) krijgt dezelfde rail via app/social/route.ts.

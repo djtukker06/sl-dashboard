@@ -2,7 +2,7 @@
 // de rail in de social-HTML (railHtml) en het dashboard. Elke waarde is de
 // binnenkant van een <svg viewBox="0 0 24 24">.
 
-export type IcoonNaam = 'dashboard' | 'mail' | 'agenda' | 'factuur' | 'uitgaven' | 'social' | 'klanten' | 'bestanden' | 'scratchpad' | 'map' | 'pijl';
+export type IcoonNaam = 'dashboard' | 'mail' | 'agenda' | 'factuur' | 'uitgaven' | 'social' | 'klanten' | 'bestanden' | 'scratchpad' | 'ondertekenen' | 'map' | 'pijl';
 
 export const ICONEN: Record<IcoonNaam, string> = {
   dashboard:
@@ -31,6 +31,10 @@ export const ICONEN: Record<IcoonNaam, string> = {
   scratchpad:
     '<path d="M13 4H6.5a2 2 0 0 0-2 2v12.5a2 2 0 0 0 2 2H17a2 2 0 0 0 2-2V11"/><path d="M8 10h3.5M8 13.5h6M8 17h4"/>' +
     '<path d="M17.6 3.4a1.7 1.7 0 0 1 2.4 2.4l-6 6-3 .6.6-3z"/>',
+  // Document met een handtekening eronder (E-sign).
+  ondertekenen:
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>' +
+    '<path d="M8 17.2c1-2.6 2.1-4.2 2.9-3.9 1 .4-.9 3.7.2 3.9.9.1 1.3-1.6 2.1-1.5.7.1.4 1.4 1.1 1.5h1.7"/>',
   map: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   pijl: '<path d="M5 12h14M13 6l6 6-6 6"/>'
 };

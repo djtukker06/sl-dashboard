@@ -134,6 +134,7 @@ Controleer de punten hierboven daarom zelf in stap 4 en 5 van de uitrol.
 
 **Sleutels in de wachtwoordmanager** (met een offline kopie, bv. op papier in een kluis):
 - [ ] `BACKUP_ENCRYPTION_KEY`: zonder deze sleutel zijn de back-ups waardeloos
+- [ ] `ONDERTEKEN_ENCRYPTION_KEY`: zonder deze sleutel zijn ondertekende documenten (E-sign) niet meer te openen, ook niet uit een back-up
 - [ ] `MAIL_ENCRYPTION_KEY` en `DRIVE_ENCRYPTION_KEY` (als die apart is gezet)
 - [ ] `CRON_SECRET`
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` en het databasewachtwoord
