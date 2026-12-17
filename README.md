@@ -159,7 +159,7 @@ onder **Project Settings → Environment Variables** (Production én Preview):
 | `MAIL_USER`, `MAIL_PASSWORD` | nee | Standaard-mailbox van Daniel (zie "Mail koppelen"). Voor precies één account: hetzelfde adres als `MAIL_USER`, anders `MAIL_ENV_USER_ID`, anders de oudste eigenaar; alleen zolang die geen eigen mailbox heeft gekoppeld |
 | `MAIL_ENV_USER_ID` | nee | User-id (uuid) van het account dat de standaard-mailbox krijgt, als dat niet het account met het adres uit `MAIL_USER` is. Leeg = de oudste actieve eigenaar |
 | `MAIL_IMAP_HOST`, `MAIL_IMAP_PORT`, `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT` | nee | Standaard `mail.privateemail.com`, 993 en 465 |
-| `MAIL_FROM_NAME`, `MAIL_HANDTEKENING` | nee | Afzendernaam (standaard "Studio Levant") en handtekening (`\n` = nieuwe regel) |
+| `MAIL_FROM_NAME`, `MAIL_HANDTEKENING` | nee | Afzendernaam (standaard "Studio Levant"; telt niet voor `@studio-levant.nl`, daar volgt de naam uit het adres: "Info - Studio Levant", "Bram - Studio Levant") en handtekening (`\n` = nieuwe regel) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | voor Bestanden en Google Agenda | OAuth-client (type "Web application") uit Google Cloud Console, voor de koppeling met de Google Drive van Studio Levant (zie "Google Drive") en met de Google-agenda's van elk teamlid (zie "Google Agenda"). Het secret is geheim |
 | `DRIVE_ENCRYPTION_KEY` | nee | Eigen sleutel (32 bytes, base64) voor het Drive-refresh token. Leeg = `MAIL_ENCRYPTION_KEY` wordt gebruikt. Wijzigen = Drive opnieuw koppelen |
 | `META_APP_ID`, `META_APP_SECRET` | voor Social (plaatsen) | De Meta-app voor Instagram en Facebookpagina's (zie "Social media management"). Het secret is geheim |
@@ -1212,8 +1212,8 @@ Welke inboxen de app voor je gebruikt (`lib/mail/mailboxen.ts`):
    wordt netjes geweigerd (alleen wachtwoord kan daar niet meer); een onbekend domein met een
    MX bij `privateemail.com` → Private Email; anders vul je zelf de servers in (*Andere
    provider?*). **Koppelen** logt eerst echt in met IMAP en SMTP; pas als dat lukt wordt het
-   wachtwoord opgeslagen. Afzendernaam (standaard je naam) en handtekening pas je aan op
-   `/account`. *Ontkoppelen* verwijdert het record (en het wachtwoord).
+   wachtwoord opgeslagen. Handtekening en afzendernaam (standaard je naam) pas je aan op
+   `/account`; bij `@studio-levant.nl` ligt de afzendernaam vast ("Info - Studio Levant"). *Ontkoppelen* verwijdert het record (en het wachtwoord).
 2. Anders, voor precies één account: hetzelfde adres als `MAIL_USER`, anders het account uit
    `MAIL_ENV_USER_ID`, anders de **oudste** actieve eigenaar (Daniel): de standaard-mailbox
    uit de omgevingsvariabelen (zie hieronder). Een tweede eigenaar krijgt hem nooit.
