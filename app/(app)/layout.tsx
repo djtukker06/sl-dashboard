@@ -10,6 +10,9 @@ import { Welkomstanimatie } from '@/components/shell/Welkomstanimatie';
 import { ShellGedrag } from '@/components/shell/ShellGedrag';
 import { ContextMenuProvider } from '@/components/shell/ContextMenu';
 import { AfspraakMeldingen } from '@/components/agenda/AfspraakMeldingen';
+import { BetaalCheck } from '@/components/facturen/BetaalCheck';
+import { AkkoordMelding } from '@/components/facturen/AkkoordMelding';
+import { DomeinMelding } from '@/components/domeinen/DomeinMelding';
 import { PrivacyGedrag } from '@/components/shell/Privacymodus';
 import { IntroScript } from '@/components/login/IntroScript';
 import { WELKOM_SCRIPT } from '@/lib/shell/welkom';
@@ -26,10 +29,10 @@ import './taken.css';
 import './klanten.css';
 import './bestanden.css';
 import './notities.css';
+import './social.css';
 import './documenten.css';
 
-// Gedeelde shell voor alle ingelogde React-pagina's (dashboard, mail, agenda, boekhouding, account).
-// De social-module (statisch HTML) krijgt dezelfde rail via app/social/route.ts.
+// Gedeelde shell voor alle ingelogde React-pagina's (dashboard, mail, agenda, boekhouding, social, account).
 // Login, wachtwoordherstel en /geen-toegang staan buiten deze route-group en dus zonder rail.
 //
 // Toegang: sessie + actief teamlid (lib/auth/team.ts). Een layout rendert bij navigatie niet
@@ -52,7 +55,15 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       <IntroScript code={PRIVACY_SCRIPT + WELKOM_SCRIPT} nonce={nonce} />
       <Welkomstanimatie />
       <Rail
-        account={{ id: lid.userId, email: lid.email, naam: lid.profiel.naam, initialen: lid.profiel.initialen, kleur: lid.profiel.kleur, eigenaar: lid.rol === 'eigenaar' }}
+        account={{
+          id: lid.userId,
+          email: lid.email,
+          naam: lid.profiel.naam,
+          initialen: lid.profiel.initialen,
+          kleur: lid.profiel.kleur,
+          foto: leden.find((l) => l.id === lid.userId)?.foto ?? null,
+          eigenaar: lid.rol === 'eigenaar'
+        }}
       />
       <main className="sl-main">
         {lid.overgang && (
@@ -72,6 +83,16 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       <PrivacyGedrag />
       {/* Meldingen 10 en 1 minuut vóór een afspraak (aan te zetten onder Agenda → Agenda's). */}
       {!lid.overgang && <AfspraakMeldingen />}
+      {/* Meldingen rechtsonder, onder elkaar: akkoord vooraf voor terugkerende facturen, en een
+          week na versturen "Is factuur … betaald?" (alleen met het vinkje Boekhouding), en de
+          domeincheck (0047): een gevolgd domein is vrijgekomen. */}
+      {!lid.overgang && (
+        <div className="sl-meldingen">
+          <DomeinMelding />
+          <AkkoordMelding />
+          {lid.boekhouding && <BetaalCheck />}
+        </div>
+      )}
       <Script src={metVersie('/shell/shell.js')} strategy="afterInteractive" nonce={nonce} />
     </div>
   );

@@ -885,6 +885,9 @@ label.ag-kal-feed { align-items: flex-start; font-size: 13px; }
 .ag-kal-koppel { margin: 0; }
 .ag-kal-koppel .db-knop { display: inline-flex; align-items: center; gap: 8px; }
 .ag-kal-uitleg { margin: 0; padding: 0 6px; font-size: 12px; line-height: 1.5; color: var(--sl-muted); }
+.ag-kal-sl { display: grid; gap: 6px; padding: 0 0 4px 28px; }
+.ag-kal-sl .ag-kal-uitleg { padding: 0; }
+.ag-kal-fout { color: var(--sl-danger, #e5484d); }
 .ag-kal-uitleg code { font-family: var(--sl-mono); font-size: 11px; }
 .ag-kal-sectie { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--sl-line-soft); }
 .ag-kal-sectie-kop { margin: 0; padding: 0 6px; font-family: var(--sl-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sl-muted); }

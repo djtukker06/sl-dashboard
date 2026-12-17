@@ -43,7 +43,7 @@ test("urgente taak met tijd: UTC (wintertijd +1), duur, melding", () => {
 });
 test("afgeronde taak zonder tijd: hele dag, vinkje, escapes", () => {
   assert.match(ics, /DTSTART;VALUE=DATE:20260715\r\nDTEND;VALUE=DATE:20260716/);
-  assert.match(ics, /SUMMARY:✓ Logo\; versie 2/);
+  assert.match(ics, /SUMMARY:✓ Logo\\; versie 2/); // puntkomma ge-escapet (RFC 5545)
 });
 test("afspraken: tijd in UTC, hele dag in Amsterdamse dagen, locatie escaped", () => {
   assert.match(ics, /DTSTART:20261103T090000Z/);
@@ -55,7 +55,7 @@ test("vouwen op 75 octets, ook met multibyte", () => {
   const gevouwen = vouw(lang);
   for (const r of gevouwen.split("\r\n")) assert.ok(new TextEncoder().encode(r).length <= 75);
   assert.equal(gevouwen.split("\r\n ").join(""), lang);
-  assert.equal(icsTekst("a\nb,c;d\\"), "a\\nb\\,c\;d\\\\");
+  assert.equal(icsTekst("a\nb,c;d\\"), "a\\nb\\,c\\;d\\\\");
 });
 test("client herkennen", () => {
   assert.equal(clientVan("Google-Calendar-Importer"), "google");

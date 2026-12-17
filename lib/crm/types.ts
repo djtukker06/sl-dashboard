@@ -7,10 +7,10 @@ import type { ProjectStatus } from '@/lib/agenda/types';
 // 'koud' (migratie 0033) = "Op de radar": een bedrijf dat we niet willen vergeten maar nu
 // (nog) niet benaderen. Geen opvolgdatum op het dashboard; wel met één klik naar Leads of
 // meteen naar klant. Een 'lead' is iemand die we gesproken hebben of binnenkort benaderen.
-export type KlantStatus = 'koud' | 'lead' | 'actief' | 'afgerond';
+export type KlantStatus = 'koud' | 'lead' | 'actief' | 'afgerond' | 'afgewezen';
 /** In de volgorde van de klantreis: op de radar → lead → actief → afgerond. */
-export const KLANT_STATUSSEN: KlantStatus[] = ['koud', 'lead', 'actief', 'afgerond'];
-export const KLANT_STATUS_LABEL: Record<KlantStatus, string> = { koud: 'Op de radar', lead: 'Lead', actief: 'Actief', afgerond: 'Afgerond' };
+export const KLANT_STATUSSEN: KlantStatus[] = ['koud', 'lead', 'actief', 'afgerond', 'afgewezen'];
+export const KLANT_STATUS_LABEL: Record<KlantStatus, string> = { koud: 'Op de radar', lead: 'Lead', actief: 'Actief', afgerond: 'Afgerond', afgewezen: 'Afgewezen' };
 
 /** Nog geen klant: een lead of iets op de radar (kan met één klik "klant" worden). */
 export function isProspect(s: string): boolean {
@@ -27,6 +27,8 @@ export interface Klant {
   postcode: string;
   /** Website (0035; '' als leeg of vóór 0035), zoals getypt: "studio-levant.nl". */
   website: string;
+  /** Vrije beschrijving (0036; '' als leeg of vóór 0036), met regels. */
+  beschrijving: string;
   status: KlantStatus;
   /** Korte "volgende stap" (0025; '' vóór 0025 of als niets gepland). */
   volgendeStap: string;
@@ -68,6 +70,8 @@ export interface KlantNotitie {
   op: string;
   /** 'status' = automatisch bij een statuswijziging (0025). */
   soort: NotitieSoort;
+  /** ISO-moment van de laatste bewerking (0036), of null. */
+  bewerktOp: string | null;
 }
 
 export interface KlantInvoer {
@@ -78,6 +82,7 @@ export interface KlantInvoer {
   adres?: string;
   postcode?: string;
   website?: string;
+  beschrijving?: string | null;
   status?: KlantStatus;
   volgendeStap?: string;
   opvolgenOp?: string | null;

@@ -17,6 +17,8 @@ export interface FeedTaak {
   duur: number | null;
   prioriteit: 1 | 2 | 3;
   afgerond: boolean;
+  /** Volledige UID (agenda "Studio Levant" in iCloud); anders taak-<id>@studio-levant.nl. */
+  uidVol?: string;
 }
 
 export interface FeedAfspraak {
@@ -37,13 +39,15 @@ export interface FeedAfspraak {
   uid?: string;
   categorie?: string;
   link?: string | null;
+  /** Volledige UID, ongewijzigd overgenomen (afspraak die op de iPhone is gemaakt). */
+  uidVol?: string;
 }
 
 const DOMEIN = 'studio-levant.nl';
 
 /** Tekst escapen volgens RFC 5545 (backslash, puntkomma, komma, regeleinde). */
 export function icsTekst(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 }
 
 /** Regels vouwen op 75 octets (UTF-8), vervolgregels beginnen met een spatie. */
@@ -107,26 +111,29 @@ function taakTitel(t: FeedTaak): string {
   return t.titel;
 }
 
-export function maakIcs(o: { naam: string; taken: FeedTaak[]; afspraken: FeedAfspraak[]; link: string | null; nu?: Date }): string {
+/**
+ * @param o.caldav  één los bestand voor een CalDAV-agenda (iCloud): zonder METHOD en zonder de
+ *                  abonnementsregels (naam, verversen), die horen daar niet in (RFC 4791).
+ */
+export function maakIcs(o: { naam: string; taken: FeedTaak[]; afspraken: FeedAfspraak[]; link: string | null; nu?: Date; caldav?: boolean }): string {
   const stempel = utc(o.nu ?? new Date());
-  const r: string[] = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Studio Levant//Backoffice//NL',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    `X-WR-CALNAME:${icsTekst(`Studio Levant · ${o.naam}`)}`,
-    'X-WR-TIMEZONE:Europe/Amsterdam',
-    // Zo vaak mogelijk verversen (Apple respecteert dit; Google bepaalt het zelf).
-    'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
-    'X-PUBLISHED-TTL:PT15M'
-  ];
+  const r: string[] = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Studio Levant//Backoffice//NL', 'CALSCALE:GREGORIAN'];
+  if (!o.caldav) {
+    r.push(
+      'METHOD:PUBLISH',
+      `X-WR-CALNAME:${icsTekst(`Studio Levant · ${o.naam}`)}`,
+      'X-WR-TIMEZONE:Europe/Amsterdam',
+      // Zo vaak mogelijk verversen (Apple respecteert dit; Google bepaalt het zelf).
+      'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
+      'X-PUBLISHED-TTL:PT15M'
+    );
+  }
   if (o.afspraken.some((a) => a.herhaling && !a.heleDag)) r.push(...VTIMEZONE);
   const omschrijving = (notitie: string, soort: string) =>
     icsTekst([notitie.trim(), o.link ? `${soort} in Studio Levant: ${o.link}` : ''].filter(Boolean).join('\n\n'));
 
   for (const t of o.taken) {
-    r.push('BEGIN:VEVENT', `UID:taak-${t.id}@${DOMEIN}`, `DTSTAMP:${stempel}`);
+    r.push('BEGIN:VEVENT', `UID:${icsTekst(t.uidVol ?? `taak-${t.id}@${DOMEIN}`)}`, `DTSTAMP:${stempel}`);
     if (t.tijd) {
       const start = amsterdamNaarMoment(t.datum, t.tijd);
       const eind = new Date(start.getTime() + (t.duur ?? 30) * 60_000);
@@ -150,7 +157,7 @@ export function maakIcs(o: { naam: string; taken: FeedTaak[]; afspraken: FeedAfs
   }
 
   for (const a of o.afspraken) {
-    r.push('BEGIN:VEVENT', `UID:${a.uid ?? `afspraak-${a.id}`}@${DOMEIN}`, `DTSTAMP:${stempel}`);
+    r.push('BEGIN:VEVENT', `UID:${icsTekst(a.uidVol ?? `${a.uid ?? `afspraak-${a.id}`}@${DOMEIN}`)}`, `DTSTAMP:${stempel}`);
     const s = inAmsterdam(a.start);
     const e = inAmsterdam(a.eind);
     if (a.heleDag) {
