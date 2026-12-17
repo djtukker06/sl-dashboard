@@ -223,6 +223,12 @@ export const TABELLEN: TabelDef[] = [
   { naam: 'bk_memoriaal_regels', pk: ['id'] },
   { naam: 'bk_aangiften', pk: ['id'] },
   { naam: 'bk_boekjaren', pk: ['jaar'] },
+  // E-sign (0048): handtekening, bewijs en link staan er al versleuteld in. Herstellen vult
+  // alleen aan: een (intussen) ondertekend document wordt nooit overschreven.
+  { naam: 'onderteken_documenten', pk: ['id'], alleenToevoegen: true },
+  { naam: 'onderteken_toegang', pk: ['document_id'], alleenToevoegen: true },
+  { naam: 'onderteken_gebeurtenissen', pk: ['id'], alleenToevoegen: true },
+  { naam: 'onderteken_sjablonen', pk: ['id'] },
   { naam: 'calendar_events', pk: ['id'] },
   { naam: 'event_attendees', pk: ['event_id', 'user_id'] },
   { naam: 'tasks', pk: ['id'] },
@@ -262,7 +268,7 @@ export const NIET_EXPORTEREN = new Set(['inlog_pogingen']);
  * (0041) gaat mee: de bestandensync is incrementeel en slaat bestanden boven 50 MB over (de
  * bucketgrens is ook 50 MB), en een bucket die er nog niet is telt als leeg.
  */
-export const BUCKETS = ['invoices', 'uitgaven', 'social-assets', 'notities', 'social-media'] as const;
+export const BUCKETS = ['invoices', 'uitgaven', 'social-assets', 'notities', 'social-media', 'ondertekend', 'documentbeelden'] as const;
 
 export interface DbTabelExport {
   pk: string[];

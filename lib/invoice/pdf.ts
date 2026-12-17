@@ -5,7 +5,7 @@ import { chromiumEnv } from '@/lib/pdf/chromium';
 // ontwikkelen op de Mac. In productie (Vercel) gebruiken we puppeteer-core met de
 // serverless-geschikte @sparticuz/chromium-binary. De NODE_ENV-check hieronder is een
 // statische build-time constante, dus Next.js sluit de ongebruikte tak uit de bundel.
-async function getBrowser(): Promise<Browser> {
+export async function getBrowser(): Promise<Browser> {
   if (process.env.NODE_ENV !== 'production') {
     const puppeteer = await import('puppeteer');
     return puppeteer.launch({ headless: true, env: chromiumEnv() }) as unknown as Promise<Browser>;

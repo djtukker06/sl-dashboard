@@ -473,10 +473,10 @@ test("pagina's tonen 'nog niet ingericht' zonder 0022", () => {
   for (const f of PAGINAS.slice(0, 4)) assert.match(lees(f), /CrmNietIngericht/, f);
 });
 
-test("rail: één tab Klanten (/klanten + /projecten), 8 items (met Bestanden en Scratchpad)", () => {
+test("rail: één tab Klanten (/klanten + /projecten), 9 items (met Bestanden, Scratchpad en E-sign)", () => {
   const src = lees("lib/modules.ts");
   const ids = [...src.matchAll(/^\s{4}id: '([a-z]+)'/gm)].map((m) => m[1]);
-  assert.deepEqual(ids, ["dashboard", "mail", "agenda", "scratchpad", "klanten", "bestanden", "boekhouding", "social"]);
+  assert.deepEqual(ids, ["dashboard", "mail", "agenda", "scratchpad", "klanten", "bestanden", "documenten", "boekhouding", "social"]);
   assert.match(src, /paden: \['\/klanten', '\/projecten'\]/);
   assert.match(lees("lib/shell/iconen.ts"), /klanten:/);
 });

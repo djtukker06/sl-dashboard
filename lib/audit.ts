@@ -39,6 +39,7 @@ export type AuditActie =
   | 'social_ontkoppeld'
   | 'audit_bekeken'
   | `verwijderd_${string}`
+  | `document_${string}`
   | `backup_${string}`
   | `cron_${string}`
   | `team_${string}`;

@@ -96,6 +96,19 @@ export const MODULES: Module[] = [
     actief: true
   },
   {
+    // E-sign: documenten uit een sjabloon maken en digitaal laten ondertekenen via een
+    // persoonlijke link (/ondertekenen/<token>, zonder account). Migratie 0048, API
+    // /api/documenten (team) en /api/ondertekenen (ontvanger). Sjablonen: lib/ondertekenen/sjablonen.
+    id: 'documenten',
+    naam: 'Documenten ondertekenen',
+    kort: 'E-sign',
+    beschrijving: 'Overeenkomsten maken, versturen en digitaal laten ondertekenen',
+    href: '/documenten',
+    icoon: 'ondertekenen',
+    actief: true,
+    snelactie: { label: 'Nieuw document', href: '/documenten/nieuw' }
+  },
+  {
     // Eén tab voor de administratie: facturen (/facturen/**, ongewijzigd), bonnetjes &
     // inkoopfacturen (/boekhouding/bonnetjes; /uitgaven stuurt daarheen door) en de boekhouding
     // zelf (bank, btw-aangifte, activa, rapporten en jaarrekening onder /boekhouding/**).

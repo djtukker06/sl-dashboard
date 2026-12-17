@@ -1,0 +1,503 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { ToastProvider, useToast } from '@/components/agenda/Toast';
+import { CrmDialoog } from '@/components/crm/CrmDialoog';
+import { ModuleKop } from '@/components/shell/ModuleKop';
+import { heeftOndertekening } from '@/lib/ondertekenen/doc';
+import { leesVelden } from '@/lib/ondertekenen/kern';
+import type { KlantKeuze, Knoop, Opzet, SjabloonStand, Waarden } from '@/lib/ondertekenen/model';
+import { los } from '@/lib/ondertekenen/sjablonen/bouw';
+import { invulvelden, VELDEN, veldWaarde } from '@/lib/ondertekenen/velden';
+import { DOCUMENT_CSS } from '@/lib/ondertekenen/weergave';
+import { tekenApi, TekenApiFout } from '../client';
+import { uploadBeeld } from './beeld-upload';
+import { UITBREIDINGEN, voegHierToe, zoekPlekken } from './uitbreidingen';
+import { VeldInvoer } from './VeldInvoer';
+import { Omgeving } from './waarden';
+import { Werkbalk } from './Werkbalk';
+
+// Het bewerkscherm voor een document én voor een sjabloon: werkbalk boven, het papier in het
+// midden en rechts de gegevens. Een document wordt tijdens het typen vanzelf bewaard (als
+// concept); een sjabloon pas met Opslaan, want dat geldt voor iedereen.
+
+interface DocumentBron {
+  soort: 'document';
+  /** null = nog niet bewaard. */
+  id: string | null;
+  updatedAt: string | null;
+  sjabloon: string;
+  opzet: Opzet;
+  velden: Waarden;
+  klantId: string;
+  klanten: KlantKeuze[];
+  /** Om bij een nieuw document een ander sjabloon te kiezen. */
+  sjablonen: { id: string; naam: string }[];
+}
+interface SjabloonBron {
+  soort: 'sjabloon';
+  sjabloon: SjabloonStand;
+}
+type Bron = DocumentBron | SjabloonBron;
+
+export function DocumentEditor(p: { bron: Bron }) {
+  return (
+    <ToastProvider>
+      <Scherm {...p} />
+    </ToastProvider>
+  );
+}
+
+type Stand = 'schoon' | 'vuil' | 'bezig' | 'bewaard' | 'fout';
+
+function Scherm({ bron }: { bron: Bron }) {
+  const router = useRouter();
+  const toast = useToast();
+  const doc = bron.soort === 'document' ? bron : null;
+  const sjab = bron.soort === 'sjabloon' ? bron.sjabloon : null;
+  const start = doc ? doc.opzet : sjab!;
+
+  const [titel, setTitel] = useState(start.titel);
+  const [koptekst, setKoptekst] = useState(start.koptekst);
+  const [naam, setNaam] = useState(sjab?.naam ?? '');
+  const [omschrijving, setOmschrijving] = useState(sjab?.omschrijving ?? '');
+  const [velden, setVelden] = useState<Waarden>(doc?.velden ?? {});
+  const [klantId, setKlantId] = useState(doc?.klantId ?? '');
+  const [fouten, setFouten] = useState<Record<string, string>>({});
+  const [stand, setStand] = useState<Stand>('schoon');
+  const [melding, setMelding] = useState('');
+  const [zonderTeken, setZonderTeken] = useState(false);
+  const [bezig, setBezig] = useState('');
+  const [terugzetten, setTerugzetten] = useState(false);
+
+  const meld = useCallback((t: string) => toast(t, { fout: true }), [toast]);
+  const editorRef = useRef<Editor | null>(null);
+
+  // ---------- bewaren ----------
+  const idRef = useRef(doc?.id ?? null);
+  const versie = useRef(doc ? doc.updatedAt : (sjab?.aangepastOp ?? null));
+  const teller = useRef(0);
+  const bewaardeTeller = useRef(0);
+  const klok = useRef<number | undefined>(undefined);
+  const rij = useRef<Promise<unknown>>(Promise.resolve());
+  const geblokkeerd = useRef(false);
+
+  const formulier = useRef({ titel, koptekst, naam, omschrijving, velden, klantId });
+  useEffect(() => {
+    formulier.current = { titel, koptekst, naam, omschrijving, velden, klantId };
+  });
+
+  /** Bewaart wat er nu staat. Verzoeken gaan na elkaar, nooit door elkaar heen. */
+  const bewaar = useCallback((): Promise<boolean> => {
+    window.clearTimeout(klok.current);
+    const doe = async (): Promise<boolean> => {
+      const editor = editorRef.current;
+      if (!editor) return false;
+      if (bewaardeTeller.current === teller.current && (idRef.current || sjab)) return true;
+      const nu = teller.current;
+      const f = formulier.current;
+      const opzet = { titel: f.titel, koptekst: f.koptekst, doc: editor.getJSON() };
+      setStand('bezig');
+      try {
+        if (sjab) {
+          const r = await tekenApi<{ updatedAt: string }>(`/api/documenten/sjablonen/${sjab.id}`, 'PATCH', { ...opzet, naam: f.naam, omschrijving: f.omschrijving, updatedAt: versie.current });
+          versie.current = r.updatedAt;
+        } else {
+          // Een half getypt e-mailadres houdt het bewaren van de tekst niet tegen.
+          const body = { ...opzet, velden: leesVelden(VELDEN, f.velden, false).waarden, klantId: f.klantId || null };
+          const r = idRef.current
+            ? await tekenApi<{ id: string; updatedAt: string }>(`/api/documenten/${idRef.current}`, 'PATCH', { ...body, updatedAt: versie.current })
+            : await tekenApi<{ id: string; updatedAt: string }>('/api/documenten', 'POST', { ...body, sjabloon: doc!.sjabloon });
+          versie.current = r.updatedAt;
+          if (!idRef.current) {
+            idRef.current = r.id;
+            if (/\/documenten\/nieuw$/.test(window.location.pathname)) window.history.replaceState(null, '', `/documenten/${r.id}/bewerken`);
+          }
+        }
+        bewaardeTeller.current = nu;
+        setStand(teller.current === nu ? 'bewaard' : 'vuil');
+        setMelding('');
+        return true;
+      } catch (e) {
+        if (e instanceof TekenApiFout && e.code === 'gewijzigd') geblokkeerd.current = true;
+        setStand('fout');
+        setMelding(e instanceof Error ? e.message : 'Bewaren is niet gelukt.');
+        return false;
+      }
+    };
+    const beurt = rij.current.then(doe, doe);
+    rij.current = beurt;
+    return beurt;
+  }, [doc, sjab]);
+
+  const gewijzigd = useCallback(() => {
+    teller.current++;
+    setStand((s) => (s === 'fout' && geblokkeerd.current ? s : 'vuil'));
+    if (sjab || geblokkeerd.current) return;
+    window.clearTimeout(klok.current);
+    klok.current = window.setTimeout(() => void bewaar(), 1500);
+  }, [bewaar, sjab]);
+
+  useEffect(() => {
+    const open = () => teller.current !== bewaardeTeller.current;
+    const weg = (e: BeforeUnloadEvent) => open() && e.preventDefault();
+    const toets = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void bewaar();
+      }
+    };
+    // Een sjabloon bewaart niet vanzelf: eerst vragen voor je via een link weggaat.
+    const klik = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]');
+      if (!sjab || !a || a.closest('.ProseMirror') || a.getAttribute('target') === '_blank' || !open()) return;
+      if (!window.confirm('Je wijzigingen in dit sjabloon zijn nog niet opgeslagen. Toch weggaan?')) {
+        e.preventDefault();
+        e.stopPropagation();
+      } else bewaardeTeller.current = teller.current;
+    };
+    window.addEventListener('beforeunload', weg);
+    window.addEventListener('keydown', toets);
+    document.addEventListener('click', klik, true);
+    return () => {
+      window.removeEventListener('beforeunload', weg);
+      window.removeEventListener('keydown', toets);
+      document.removeEventListener('click', klik, true);
+    };
+  }, [bewaar, sjab]);
+
+  // ---------- de editor ----------
+  const plaatsBeelden = useRef<(f: File[]) => void>(() => {});
+  const wijziging = useRef(gewijzigd);
+  useEffect(() => {
+    wijziging.current = gewijzigd;
+  }, [gewijzigd]);
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: UITBREIDINGEN,
+    content: start.doc,
+    editorProps: {
+      attributes: { class: 'ok-blad', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Tekst van het document', spellcheck: 'true', lang: 'nl' },
+      handlePaste: (_v, e) => {
+        const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+        // Word en Excel zetten naast de tekst ook een plaatje op het klembord: dan telt de tekst.
+        if (!files.length || e.clipboardData?.getData('text/html').includes('<meta name=Generator')) return false;
+        e.preventDefault();
+        plaatsBeelden.current(files);
+        return true;
+      },
+      handleDrop: (_v, e, _s, verplaatst) => {
+        const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+        if (verplaatst || !files.length) return false;
+        e.preventDefault();
+        plaatsBeelden.current(files);
+        return true;
+      }
+    },
+    onUpdate: () => wijziging.current()
+  });
+  useEffect(() => {
+    editorRef.current = editor;
+    plaatsBeelden.current = async (files) => {
+      for (const f of files) {
+        try {
+          const beeldnaam = await uploadBeeld(f);
+          if (!editor || editor.isDestroyed) return;
+          const sel = editor.state.selection;
+          // Staat er een leeg screenshotvak geselecteerd, dan komt hij daarin.
+          if (sel instanceof NodeSelection && sel.node.type.name === 'beeld' && !sel.node.attrs.naam) editor.commands.updateAttributes('beeld', { naam: beeldnaam });
+          else voegHierToe(editor, { type: 'beeld', attrs: { naam: beeldnaam } });
+        } catch (e) {
+          meld(e instanceof Error ? e.message : 'De afbeelding kon niet worden opgeslagen.');
+        }
+      }
+    };
+  }, [editor, meld]);
+
+  // Weg van het scherm terwijl er nog iets open staat: alsnog bewaren.
+  useEffect(
+    () => () => {
+      if (!sjab && teller.current !== bewaardeTeller.current && !geblokkeerd.current) void bewaar();
+    },
+    [bewaar, sjab]
+  );
+
+  // De tekst van ProseMirror is onveranderlijk: een andere tekst is altijd een ander object.
+  const luister = useCallback(
+    (f: () => void) => {
+      editor?.on('update', f);
+      return () => void editor?.off('update', f);
+    },
+    [editor]
+  );
+  const tekst = useSyncExternalStore(luister, () => editor?.state.doc ?? null, () => null);
+  const info = useMemo(() => {
+    if (!tekst) return null;
+    const knoop = tekst.toJSON() as Knoop;
+    return { plekken: zoekPlekken(tekst).length, velden: invulvelden(knoop, koptekst).map((v) => v.id), teken: heeftOndertekening(knoop) };
+  }, [tekst, koptekst]);
+  const invoer = VELDEN.filter((v) => (info ? info.velden.includes(v.id) : v.vast));
+
+  function volgendePlek() {
+    if (!editor) return;
+    const plekken = zoekPlekken(editor.state.doc);
+    const { from, to } = editor.state.selection;
+    const p = plekken.find((x) => x.van >= to && x.van !== from) ?? plekken[0];
+    if (!p) return;
+    const isBeeld = editor.state.doc.nodeAt(p.van)?.type.name === 'beeld';
+    const sel = isBeeld ? NodeSelection.create(editor.state.doc, p.van) : TextSelection.create(editor.state.doc, p.van, p.tot);
+    editor.view.dispatch(editor.state.tr.setSelection(sel));
+    editor.view.focus();
+    const el = editor.view.domAtPos(p.van + (isBeeld ? 0 : 1)).node;
+    (el instanceof Element ? ((el.childNodes[editor.view.domAtPos(p.van).offset] as Element) ?? el) : el.parentElement)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+
+  // ---------- gegevens ----------
+  function zetVeld(id: string, w: string) {
+    setVelden((v) => ({ ...v, [id]: w }));
+    setFouten((f) => (f[id] ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== id)) : f));
+    gewijzigd();
+  }
+  function controleerVeld(id: string) {
+    const f = leesVelden(VELDEN, velden, false).fouten[id];
+    if (f) setFouten((x) => ({ ...x, [id]: f }));
+  }
+  const kiesVeld = useCallback((id: string) => {
+    const el = document.getElementById(`dc-${id === 'maand' ? 'datum' : id}`);
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el?.focus({ preventScroll: true });
+  }, []);
+  const omgeving = useMemo(() => ({ waarde: (id: string) => veldWaarde(id, velden), kiesVeld, meld }), [velden, kiesVeld, meld]);
+
+  // ---------- knoppen ----------
+  async function pdf() {
+    // Meteen openen (anders houdt de browser het venster tegen) en pas na het bewaren laden.
+    const venster = window.open('', '_blank');
+    setBezig('pdf');
+    if (await bewaar()) {
+      if (venster) venster.location.href = `/api/documenten/${idRef.current}/pdf`;
+    } else venster?.close();
+    setBezig('');
+  }
+
+  async function verder() {
+    setZonderTeken(false);
+    const f = leesVelden(invoer, velden, true).fouten;
+    if (Object.keys(f).length) {
+      setFouten(f);
+      kiesVeld(invoer.find((v) => f[v.id])!.id);
+      return;
+    }
+    if (!info?.teken) return setZonderTeken(true);
+    setBezig('versturen');
+    if (await bewaar()) {
+      router.push(`/documenten/${idRef.current}?versturen=1`);
+      router.refresh();
+    } else setBezig('');
+  }
+
+  async function bewaarSjabloon() {
+    if (await bewaar()) {
+      toast('Sjabloon opgeslagen. Nieuwe documenten beginnen met deze versie.');
+      router.refresh();
+    }
+  }
+
+  async function verwijderSjabloon() {
+    setBezig('weg');
+    try {
+      await tekenApi(`/api/documenten/sjablonen/${sjab!.id}`, 'DELETE');
+      bewaardeTeller.current = teller.current;
+      router.push('/documenten/sjablonen');
+      router.refresh();
+    } catch (e) {
+      meld(e instanceof Error ? e.message : 'Er ging iets mis.');
+      setBezig('');
+      setTerugzetten(false);
+    }
+  }
+
+  const standTekst = { schoon: '', vuil: sjab ? 'Niet opgeslagen' : 'Wordt opgeslagen…', bezig: 'Opslaan…', bewaard: sjab ? 'Opgeslagen' : 'Opgeslagen als concept', fout: 'Niet opgeslagen' }[stand];
+
+  return (
+    <Omgeving.Provider value={omgeving}>
+      <ModuleKop
+        label={
+          <Link href={sjab ? '/documenten/sjablonen' : '/documenten'} className="sl-kop-link">
+            {sjab ? '← Sjablonen' : '← Documenten'}
+          </Link>
+        }
+        titel={sjab ? naam || 'Sjabloon' : [titel, velden.bedrijfsnaam].filter(Boolean).join(' · ') || 'Nieuw document'}
+      >
+        <span className="de-stand" role="status" data-stand={stand}>
+          {standTekst}
+        </span>
+        {sjab ? (
+          <button type="button" className="db-knop db-knop-primair" disabled={stand === 'bezig' || !editor} onClick={() => void bewaarSjabloon()}>
+            Sjabloon opslaan
+          </button>
+        ) : (
+          <>
+            <button type="button" className="db-knop" disabled={Boolean(bezig) || !editor} onClick={() => void pdf()}>
+              {bezig === 'pdf' ? 'PDF maken…' : 'PDF bekijken'}
+            </button>
+            <button type="button" className="db-knop db-knop-primair" disabled={Boolean(bezig) || !editor} onClick={() => void verder()}>
+              {bezig === 'versturen' ? 'Opslaan…' : 'Versturen'}
+            </button>
+          </>
+        )}
+      </ModuleKop>
+
+      <div className="de">
+        <div className="de-werk">
+          {editor && <Werkbalk editor={editor} meld={meld} />}
+          <div className="de-tafel">
+            <style>{DOCUMENT_CSS}</style>
+            {editor ? <EditorContent editor={editor} className="de-papier" /> : <div className="de-papier de-laden" aria-busy="true" />}
+          </div>
+        </div>
+
+        <aside className="de-zij" aria-label="Gegevens">
+          {melding && (
+            <p className="ag-fout" role="alert">
+              {melding}
+            </p>
+          )}
+          {zonderTeken && (
+            <div className="dc-let-op" role="alert">
+              <p>Dit document heeft nog geen plek voor de handtekening. Zonder die plek kun je het alleen als PDF delen.</p>
+              <button
+                type="button"
+                className="db-knop"
+                onClick={() => {
+                  if (!editor) return;
+                  editor.chain().insertContentAt(editor.state.doc.content.size, los('ondertekening')).focus('end').scrollIntoView().run();
+                  setZonderTeken(false);
+                }}
+              >
+                Onderaan toevoegen
+              </button>
+            </div>
+          )}
+          {info && info.plekken > 0 && (
+            <div className="de-plekken">
+              <p>
+                Nog {info.plekken} {info.plekken === 1 ? 'plek' : 'plekken'} met voorbeeldtekst
+              </p>
+              <button type="button" className="db-knop" onClick={volgendePlek}>
+                Volgende
+              </button>
+            </div>
+          )}
+
+          {sjab && (
+            <section className="dc-groep">
+              <h2>Sjabloon</h2>
+              <TekstVeld id="de-naam" label="Naam" waarde={naam} max={120} zet={(w) => (setNaam(w), gewijzigd())} />
+              <TekstVeld id="de-omschrijving" label="Omschrijving" waarde={omschrijving} max={300} zet={(w) => (setOmschrijving(w), gewijzigd())} />
+            </section>
+          )}
+
+          {doc && (
+            <section className="dc-groep">
+              <h2>Gegevens</h2>
+              {!doc.id && stand === 'schoon' && doc.sjablonen.length > 1 && (
+                <label className="dc-veld">
+                  <span>Sjabloon</span>
+                  <select className="ag-veld" value={doc.sjabloon} onChange={(e) => router.push(`/documenten/nieuw?sjabloon=${e.target.value}${klantId ? `&klant=${klantId}` : ''}`)}>
+                    {doc.sjablonen.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.naam}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {doc.klanten.length > 0 && (
+                <label className="dc-veld">
+                  <span>Overnemen van klant</span>
+                  <select
+                    className="ag-veld"
+                    value={klantId}
+                    onChange={(e) => {
+                      setKlantId(e.target.value);
+                      const k = doc.klanten.find((x) => x.id === e.target.value);
+                      if (k) {
+                        setVelden((v) => ({ ...v, ...Object.fromEntries(VELDEN.filter((d) => d.klant && k[d.klant]).map((d) => [d.id, k[d.klant!]])) }));
+                        setFouten({});
+                      }
+                      gewijzigd();
+                    }}
+                  >
+                    <option value="">Geen klant gekozen</option>
+                    {doc.klanten.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.naam}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {invoer.map((v) => (
+                <VeldInvoer key={v.id} def={v} waarde={velden[v.id] ?? ''} fout={fouten[v.id]} zet={(w) => zetVeld(v.id, w)} klaar={() => controleerVeld(v.id)} />
+              ))}
+            </section>
+          )}
+
+          <section className="dc-groep">
+            <h2>Document</h2>
+            <TekstVeld id="de-titel" label="Naam van het document" waarde={titel} max={120} zet={(w) => (setTitel(w), gewijzigd())} hint={sjab ? undefined : 'Staat in de e-mail en op het bewijs van ondertekening.'} />
+            <TekstVeld id="de-koptekst" label="Koptekst" waarde={koptekst} max={160} zet={(w) => (setKoptekst(w), gewijzigd())} hint="Staat rechtsboven op elke pagina. {bedrijfsnaam} wordt de naam van de klant." />
+          </section>
+
+          {sjab && (
+            <section className="dc-groep">
+              <p className="dc-hint">
+                De gekleurde velden, zoals Bedrijfsnaam, vul je per document in. Je voegt ze toe via Veld in de werkbalk. Tekst tussen [haken] is voorbeeldtekst om over te typen.
+              </p>
+              {(!sjab.ingebouwd || sjab.aangepastOp) && (
+                <button type="button" className="db-knop dc-gevaar" onClick={() => setTerugzetten(true)}>
+                  {sjab.ingebouwd ? 'Origineel terugzetten' : 'Sjabloon verwijderen'}
+                </button>
+              )}
+            </section>
+          )}
+        </aside>
+      </div>
+
+      {terugzetten && sjab && (
+        <CrmDialoog titel={sjab.ingebouwd ? 'Origineel terugzetten?' : 'Sjabloon verwijderen?'} onSluit={() => setTerugzetten(false)}>
+          <p className="dc-dialoog-tekst">
+            {sjab.ingebouwd ? 'Alle aanpassingen aan dit sjabloon verdwijnen en het origineel geldt weer.' : 'Dit sjabloon wordt voorgoed verwijderd.'} Documenten die er al mee zijn gemaakt, veranderen niet.
+          </p>
+          <div className="kp-form-acties">
+            <button type="button" className="db-knop" onClick={() => setTerugzetten(false)}>
+              Annuleren
+            </button>
+            <button type="button" className="db-knop dc-gevaar" disabled={bezig === 'weg'} onClick={() => void verwijderSjabloon()}>
+              {sjab.ingebouwd ? 'Terugzetten' : 'Verwijderen'}
+            </button>
+          </div>
+        </CrmDialoog>
+      )}
+    </Omgeving.Provider>
+  );
+}
+
+function TekstVeld({ id, label, waarde, max, hint, zet }: { id: string; label: string; waarde: string; max: number; hint?: string; zet: (w: string) => void }) {
+  return (
+    <div className="dc-veld">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} className="ag-veld" autoComplete="off" maxLength={max} value={waarde} aria-describedby={hint ? `${id}-hulp` : undefined} onChange={(e) => zet(e.target.value)} />
+      {hint && (
+        <p id={`${id}-hulp`} className="dc-hint">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}

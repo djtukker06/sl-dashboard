@@ -66,6 +66,8 @@
 //             definitief, grenzen op titel en inhoud, buitenstaanders zien en wijzigen niets.
 //             Daarna UITVOEREN_0035.sql (Google Agenda) en UITVOEREN_0041.sql (social media
 //             management): alle tabellen alleen voor de service-role, bucket social-media privé.
+//             E-sign (0048): alleen de server leest; verstuurde tekst, ondertekende documenten en
+//             het logboek zijn ook voor de service-role niet te wijzigen.
 //
 // Gebruik:  node scripts/test-rls.mjs        (vereist de devDependency @electric-sql/pglite)
 import fs from "node:fs";
@@ -1970,8 +1972,75 @@ async function scenarioE() {
   const aWeg = await db.query("select count(*)::int as n from public.social_account_inzichten");
   check(aWeg.rows[0].n === 0, "E: account ontkoppeld → account-inzichten mee weg");
 
+  // 0048: E-sign. Alleen de server; de database bewaakt zelf wat vastligt.
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0048.sql"), "UITVOEREN_0048.sql"), "E: UITVOEREN_0048 (1e keer)");
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0048.sql"), "UITVOEREN_0048.sql (2x)"), "E: UITVOEREN_0048 (2e keer)");
+  check(lees("supabase/UITVOEREN_0048.sql") === lees("supabase/migrations/0048_ondertekenen.sql"), "E: UITVOEREN_0048 gelijk aan de migratie");
+  const D = { concept: "b1b1b1b1-0000-4000-8000-000000000001", open: "b1b1b1b1-0000-4000-8000-000000000002", klaar: "b1b1b1b1-0000-4000-8000-000000000003", weg: "b1b1b1b1-0000-4000-8000-000000000004" };
+  const GETEKEND = "status = 'ondertekend', ondertekend_op = now(), handtekening_enc = 'v1:x', bewijs_enc = 'v1:x', sleutel_id = repeat('a', 16), pdf_pad = id::text, pdf_sha256 = repeat('b', 64), pdf_bytes = 10";
+  const VERSTUURD = "status = 'verzonden', inhoud = '{\"a\":1}', inhoud_sha256 = repeat('c', 64), verzonden_op = now(), verloopt_op = now() + interval '7 days'";
+  await db.exec("set role service_role");
+  for (const [n, id] of Object.entries(D)) {
+    await db.query("insert into public.onderteken_documenten (id, sjabloon, titel, aangemaakt_door) values ($1, 'oplevering-website', $2, $3)", [id, n, U.daniel]);
+    await db.query("insert into public.onderteken_gebeurtenissen (document_id, soort) values ($1, 'aangemaakt')", [id]);
+    if (n !== "concept") {
+      await db.query(`update public.onderteken_documenten set ${VERSTUURD} where id = $1`, [id]);
+      await db.query("insert into public.onderteken_toegang (document_id, token_hash, token_enc) values ($1, encode(sha256(convert_to($2, 'utf8')), 'hex'), 'v1:x')", [id, n]);
+    }
+  }
+  await db.query(`update public.onderteken_documenten set ${GETEKEND} where id = $1`, [D.klaar]);
+  await db.query("update public.onderteken_documenten set status = 'ingetrokken', ingetrokken_op = now() where id = $1", [D.weg]);
+  await db.exec("reset role");
+  for (const t of ["onderteken_documenten", "onderteken_toegang", "onderteken_gebeurtenissen"]) {
+    for (const wie of ["anon", "indringer", "daniel"]) {
+      const r = wie === "anon" ? await als(db, wie, `select * from public.${t}`) : await alsMetAal(db, wie, "aal2", `select * from public.${t}`);
+      check(geweigerd(r), `E: ${wie} leest ${t} niet rechtstreeks`, uitleg(r));
+    }
+  }
+  // 0049: eigen sjablonen en de bucket voor screenshots. Alleen de server.
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0049.sql"), "UITVOEREN_0049.sql"), "E: UITVOEREN_0049 (1e keer)");
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0049.sql"), "UITVOEREN_0049.sql (2x)"), "E: UITVOEREN_0049 (2e keer)");
+  check(lees("supabase/UITVOEREN_0049.sql") === lees("supabase/migrations/0049_document_editor.sql"), "E: UITVOEREN_0049 gelijk aan de migratie");
+  for (const wie of ["anon", "indringer", "daniel"]) {
+    const sql = "select * from public.onderteken_sjablonen";
+    const r = wie === "anon" ? await als(db, wie, sql) : await alsMetAal(db, wie, "aal2", sql);
+    check(geweigerd(r), `E: ${wie} leest onderteken_sjablonen niet rechtstreeks`, uitleg(r));
+  }
+  const svc = (sql, p) => als(db, "service", sql, p);
+  const mag = async (label, sql, p) => { const r = await svc(sql, p); check(r.ok && r.n === 1, `E: server: ${label}`, uitleg(r)); };
+  const magNiet = async (label, sql, p) => { const r = await svc(sql, p); check(!r.ok, `E: ook de server niet: ${label}`, uitleg(r)); };
+  const DOC = "public.onderteken_documenten";
+  await mag("sjabloon bewaren", "insert into public.onderteken_sjablonen (id, naam, inhoud) values ('website-analyse', 'x', '{}')");
+  await magNiet("sjabloon met een vreemd id", "insert into public.onderteken_sjablonen (id, naam, inhoud) values ('../x', 'x', '{}')");
+  await mag("concept wijzigen", `update ${DOC} set titel = 'x' where id = $1`, [D.concept]);
+  await mag("concept verwijderen (met logboek)", `delete from ${DOC} where id = $1`, [D.concept]);
+  await mag("ingetrokken verwijderen", `delete from ${DOC} where id = $1`, [D.weg]);
+  await mag("bekeken vastleggen", `update ${DOC} set bekeken_op = now() where id = $1`, [D.open]);
+  await mag("ondertekenen", `update ${DOC} set ${GETEKEND} where id = $1`, [D.open]);
+  await magNiet("concept direct ondertekend maken", `update ${DOC} set ${GETEKEND} where id = $1`, [D.concept]);
+  await magNiet("tekst van een verstuurd document wijzigen", `update ${DOC} set inhoud = '{}' where id = $1`, [D.open]);
+  await magNiet("ontvanger van een verstuurd document wijzigen", `update ${DOC} set ontvanger_email = 'a@b.nl' where id = $1`, [D.open]);
+  await magNiet("codevereiste na versturen uitzetten", `update ${DOC} set code_vereist = false where id = $1`, [D.open]);
+  await magNiet("verstuurd terug naar concept", `update ${DOC} set status = 'concept' where id = $1`, [D.open]);
+  await magNiet("verstuurd verwijderen", `delete from ${DOC} where id = $1`, [D.open]);
+  await magNiet("ondertekend zonder handtekening", `update ${DOC} set status = 'ondertekend' where id = $1`, [D.open]);
+  await magNiet("handtekening wijzigen", `update ${DOC} set handtekening_enc = 'v1:y' where id = $1`, [D.klaar]);
+  await magNiet("ondertekend document intrekken", `update ${DOC} set status = 'ingetrokken' where id = $1`, [D.klaar]);
+  await magNiet("ondertekend document verwijderen", `delete from ${DOC} where id = $1`, [D.klaar]);
+  await magNiet("ingetrokken weer openen", `update ${DOC} set status = 'verzonden' where id = $1`, [D.weg]);
+  await magNiet("logboek wijzigen", "update public.onderteken_gebeurtenissen set soort = 'ondertekend'");
+  await magNiet("logboek wissen", "delete from public.onderteken_gebeurtenissen");
+  const superLog = await db.query("delete from public.onderteken_gebeurtenissen").then(() => true, () => false);
+  check(!superLog, "E: logboek ook niet via de SQL Editor te wissen");
+  // Een klant of account verwijderen blijft kunnen; de koppeling vervalt, de rest blijft gelijk.
+  const esKlant = (await db.query("insert into public.clients (company_name) values ('E-sign test') returning id")).rows[0].id;
+  await db.query(`insert into ${DOC} (sjabloon, titel, client_id) values ('oplevering-website', 'met klant', $1)`, [esKlant]);
+  await db.query(`update ${DOC} set client_id = $1 where id = $2`, [esKlant, D.klaar]);
+  await db.query("delete from public.clients where id = $1", [esKlant]);
+  check((await db.query(`select client_id from ${DOC} where id = $1`, [D.klaar])).rows[0].client_id === null, "E: klant verwijderen kan bij een ondertekend document");
+
   await db.close();
-  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social: UITVOEREN_0028–0032, 0035, 0041): ok");
+  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign: UITVOEREN_0028–0032, 0035, 0041, 0048, 0049): ok");
 }
 
 await scenarioA();
