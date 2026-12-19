@@ -4,12 +4,14 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { uploadBonnetje, type UploadFase } from '@/lib/uitgaven/client';
 import { UgIcoon } from './Iconen';
+import { TelefoonScan } from './TelefoonScan';
 
 /**
  * "Bonnetje uploaden" (dashboard, /boekhouding): opent direct de bestandskiezer, uploadt en
  * leest uit, en opent daarna het bonnetje in Bonnetjes & inkoopfacturen. Meerdere
  * bestanden: daarna naar de lijst. Op een aanraakscherm staat ernaast een cameraknop die
- * meteen de achtercamera opent (`camera={false}` laat hem weg).
+ * meteen de achtercamera opent (`camera={false}` laat hem weg); met een muis een knop
+ * "Telefoon" (QR-code: de foto met je telefoon maken en hier verder boeken).
  */
 export function BonnetjeKnop({
   className = 'db-knop',
@@ -25,6 +27,7 @@ export function BonnetjeKnop({
   const cameraKiezer = useRef<HTMLInputElement>(null);
   const [fase, setFase] = useState<UploadFase | null>(null);
   const [fout, setFout] = useState('');
+  const [telefoon, setTelefoon] = useState(false);
 
   async function gekozen(e: React.ChangeEvent<HTMLInputElement>) {
     const lijst = Array.from(e.target.files ?? []);
@@ -71,6 +74,28 @@ export function BonnetjeKnop({
           <UgIcoon naam="camera" grootte={18} />
           <span className="ug-camera-label">Foto</span>
         </button>
+      )}
+      {camera && (
+        <button
+          type="button"
+          className="db-knop ug-alleen-muis ug-camera-knop"
+          disabled={fase !== null}
+          title="Foto maken met je telefoon (QR-code)"
+          aria-label="Foto maken met je telefoon"
+          onClick={() => setTelefoon(true)}
+        >
+          <UgIcoon naam="telefoon" grootte={18} />
+          <span className="ug-camera-label">Telefoon</span>
+        </button>
+      )}
+      {telefoon && (
+        <TelefoonScan
+          onSluit={() => setTelefoon(false)}
+          onKlaar={(u) => {
+            setTelefoon(false);
+            router.push(`/boekhouding/bonnetjes?uitgave=${u.id}`);
+          }}
+        />
       )}
       {fout && (
         <span id="bonnetje-fout" className="ug-knop-fout" role="alert">

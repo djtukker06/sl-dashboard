@@ -1,4 +1,13 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "node:os";
+
+/** De IPv4-adressen van deze computer (voor allowedDevOrigins; alleen relevant in development). */
+function eigenIpv4(): string[] {
+  return Object.values(networkInterfaces())
+    .flatMap((l) => l ?? [])
+    .filter((a) => a.family === "IPv4" && !a.internal)
+    .map((a) => a.address);
+}
 
 const nextConfig: NextConfig = {
   // @sparticuz/chromium en puppeteer-core staan al op Next.js' eigen auto-externalize-lijst,
@@ -21,6 +30,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/**': ['./node_modules/@sparticuz/chromium/bin/**/*']
   },
+  // Alleen in development: een telefoon in het eigen netwerk mag de dev-server gebruiken (QR-code
+  // "Met telefoon" bij bonnetjes wijst lokaal naar het IP-adres van de laptop). Live doet dit niets.
+  allowedDevOrigins: ['192.168.*.*', '10.*.*.*', '172.*.*.*', '*.local', ...eigenIpv4()],
   // Geen beeldoptimalisatie nodig (geen next/image): zo is /_next/image (bekende lekken in
   // oudere versies, SSRF/DoS-gevoelig) helemaal dicht.
   images: { unoptimized: true },

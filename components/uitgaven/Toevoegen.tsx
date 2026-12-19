@@ -17,13 +17,16 @@ export function Toevoegen({
   onBestanden,
   onWis,
   nadruk,
-  kiezer
+  kiezer,
+  onTelefoon
 }: {
   items: UploadItem[];
   onBestanden: (f: File[]) => void;
   onWis: (sleutel: number) => void;
   nadruk: boolean;
   kiezer: RefObject<HTMLInputElement | null>;
+  /** "Met telefoon": QR-code op de laptop, foto maken op de telefoon. */
+  onTelefoon?: () => void;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const [sleep, setSleep] = useState(false);
@@ -133,6 +136,16 @@ export function Toevoegen({
           >
             <UgIcoon naam="plus" grootte={16} /> Kies bestanden
           </button>
+          {onTelefoon && (
+            <button
+              type="button"
+              className="db-knop ug-knop-groot ug-alleen-muis"
+              title="QR-code scannen en de foto met je telefoon maken"
+              onClick={onTelefoon}
+            >
+              <UgIcoon naam="telefoon" grootte={16} /> Met telefoon
+            </button>
+          )}
         </div>
       </div>
       <input ref={kiezer} type="file" accept={ACCEPT} multiple hidden onChange={gekozen} />
