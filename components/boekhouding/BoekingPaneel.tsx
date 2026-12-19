@@ -9,6 +9,7 @@ import type { Centen } from '@/lib/boekhouding/kern/geld';
 import type { KoppelBron } from '@/lib/boekhouding/kern/bronnen';
 import { BoekingFormulier, Uitkomst, formulierNaarBody, formulierUit, rekenUit, type Formulier } from './BoekingFormulier';
 import { KoppelSuggesties, type KoppelInfo } from './KoppelSuggesties';
+import { GekoppeldBonnetje } from './GekoppeldBonnetje';
 
 // Zijpaneel van één boekingsregel: bekijken, wijzigen en (met reden) verwijderen. In een
 // vergrendelde periode (aangifte ingediend / boekjaar afgesloten) zijn alleen de notities en
@@ -130,6 +131,11 @@ export function BoekingPaneel({
               </p>
             )}
             {koppel && onKoppel && onOntkoppel && <KoppelSuggesties info={koppel} onKoppel={onKoppel} onOntkoppel={onOntkoppel} />}
+            {koppel?.koppelingen
+              .filter((k) => k.bron === 'uitgave')
+              .map((k) => (
+                <GekoppeldBonnetje key={k.id} uitgaveId={k.bronId} />
+              ))}
             {gekoppeld && (
               <p className="bh-uitkomst-noot">
                 Deze regel is de betaling; omzet of kosten en de btw komen uit de {koppel?.bron === 'factuur' ? 'factuur' : 'het bonnetje'} (factuurstelsel: in het kwartaal van de

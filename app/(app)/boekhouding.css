@@ -993,3 +993,24 @@ a.bh-rek-tab { text-decoration: none; }
 .bh-wv-verdeling li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--sl-line); font-variant-numeric: tabular-nums; }
 .bh-wv-verdeling li:first-child { border-top: none; }
 .bh-wv-export { margin-top: 12px; align-self: flex-start; }
+
+/* Gekoppeld bonnetje in het zijpaneel van een boeking (components/boekhouding/GekoppeldBonnetje.tsx). */
+.bh-bon {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 10px 12px; border: 1px solid var(--sl-line-soft); border-radius: var(--sl-r); background: var(--sl-panel);
+}
+.bh-bon.is-laden { grid-template-columns: 1fr; }
+.bh-bon-bestanden { display: flex; flex-wrap: wrap; gap: 6px; max-width: 200px; }
+.bh-bon-tegel {
+  display: grid; place-items: center; width: 96px; height: 128px; overflow: hidden;
+  border: 1px solid var(--sl-line); border-radius: calc(var(--sl-r) - 2px); background: var(--sl-line-soft);
+}
+.bh-bon-tegel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bh-bon-tegel:hover { border-color: var(--sl-muted); }
+.bh-bon-pdf { font-size: 13px; font-weight: 700; color: var(--sl-muted); letter-spacing: .04em; }
+.bh-bon-info { display: grid; gap: 4px; min-width: 0; }
+.bh-bon-acties { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; font-size: 13px; }
+@media (max-width: 560px) {
+  .bh-bon { grid-template-columns: 1fr; }
+  .bh-bon-bestanden { max-width: none; }
+}
