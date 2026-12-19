@@ -476,7 +476,7 @@ test("pagina's tonen 'nog niet ingericht' zonder 0022", () => {
 test("rail: één tab Klanten (/klanten + /projecten), 9 items (met Bestanden, Scratchpad en E-sign)", () => {
   const src = lees("lib/modules.ts");
   const ids = [...src.matchAll(/^\s{4}id: '([a-z]+)'/gm)].map((m) => m[1]);
-  assert.deepEqual(ids, ["dashboard", "mail", "agenda", "scratchpad", "klanten", "bestanden", "documenten", "boekhouding", "social"]);
+  assert.deepEqual(ids, ["dashboard", "mail", "agenda", "scratchpad", "klanten", "bestanden", "documenten", "delen", "boekhouding", "social"]);
   assert.match(src, /paden: \['\/klanten', '\/projecten'\]/);
   assert.match(lees("lib/shell/iconen.ts"), /klanten:/);
 });

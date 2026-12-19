@@ -67,11 +67,15 @@ export async function proxy(request: NextRequest) {
   // sessiecontrole of -verversing. Exact deze paden, geen voorvoegsel.
   // Idem voor de telefoonpagina van een bonnetje (QR-code op de laptop): het token is de toegang
   // en wordt gecontroleerd in lib/uitgaven/scan-publiek.ts (fail closed).
+  // Zo ook de pagina van Wachtwoorden delen (/veilig/<token>; lib/delen/publiek.ts): de klant
+  // heeft geen account, het token en de code zijn de toegang.
   if (
     /^\/ondertekenen\/[A-Za-z0-9_-]{43}$/.test(pad) ||
     /^\/api\/ondertekenen\/[A-Za-z0-9_-]{43}\/(code|verifieer|bekeken|ondertekenen|pdf|beeld\/[0-9a-f]{64}\.(jpg|png|webp))$/.test(pad) ||
     /^\/bon\/[A-Za-z0-9_-]{43}$/.test(pad) ||
-    /^\/api\/bon-scan\/[A-Za-z0-9_-]{43}\/(upload-url|klaar)$/.test(pad)
+    /^\/api\/bon-scan\/[A-Za-z0-9_-]{43}\/(upload-url|klaar)$/.test(pad) ||
+    /^\/veilig\/[A-Za-z0-9_-]{43}$/.test(pad) ||
+    /^\/api\/veilig\/[A-Za-z0-9_-]{43}\/openen$/.test(pad)
   ) {
     const res = volgende();
     if (csp) res.headers.set('Content-Security-Policy', csp);

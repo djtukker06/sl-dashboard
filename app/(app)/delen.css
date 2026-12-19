@@ -1,0 +1,39 @@
+/* Wachtwoorden delen (/delen). Bouwt voort op de lijst- en veldstijl van E-sign (documenten.css: dc-*). */
+.dl { display: grid; gap: 24px; align-content: start; padding-block: 28px 64px; color: var(--sl-text); font-family: var(--sl-font); }
+.dl code { font-family: var(--sl-mono); font-size: .92em; }
+.dl-form, .dl-klaar { display: grid; gap: 20px; max-width: 760px; }
+.dl-uitleg p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--sl-muted); }
+.dl-item { display: grid; gap: 16px; margin: 0; padding: 18px; border: 1px solid var(--sl-line); border-radius: var(--sl-r); min-width: 0; }
+.dl-item-kop { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; padding: 0 6px; font-size: 14px; font-weight: 700; }
+.dl-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dl-ww, .dl-kopie { display: flex; gap: 8px; min-width: 0; }
+.dl-ww .ag-veld, .dl-kopie .ag-veld { flex: 1; min-width: 0; }
+.dl .dl-mono { font-family: var(--sl-mono); }
+.dl .dl-code { font-family: var(--sl-mono); font-size: 22px; font-weight: 600; letter-spacing: .14em; }
+.dl-tekstknop { padding: 0; border: 0; background: none; color: var(--sl-muted); font: inherit; font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dl-tekstknop:hover { color: var(--sl-danger); }
+.dl-erbij { justify-self: start; }
+.dl-acties { display: flex; flex-wrap: wrap; gap: 12px; }
+.dl-fout { margin: 0; font-size: 13.5px; color: var(--sl-danger); }
+.dl-klaar-kop h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.dl-klaar-kop p { margin: 4px 0 0; font-size: 14px; color: var(--sl-muted); }
+.dl-stap { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; }
+.dl-stap > div { display: grid; gap: 8px; min-width: 0; }
+.dl-stap h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.dl-stap .dc-hint { margin-top: -4px; }
+.dl-stapnr { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sl-raise); box-shadow: inset 0 0 0 1px var(--sl-line); font-size: 13px; font-weight: 700; }
+.dl-rij { padding: 14px 12px; gap: 24px; }
+.dl-rij-hoofd { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.dl-rij .dc-status { flex: none; width: 170px; }
+.dl-rij-actie { flex: none; width: 112px; display: flex; justify-content: flex-end; }
+.dl-status-open { --dc-kleur: var(--dc-blauw, #8fb0d6); }
+.dl-status-geopend { --dc-kleur: #93c29a; }
+.dl-status-verlopen, .dl-status-ingetrokken { color: var(--sl-muted); }
+.dl-status-geblokkeerd { --dc-kleur: var(--sl-danger); }
+.dl-voetnoot { margin: 0; }
+@media (max-width: 720px) {
+  .dl-raster { grid-template-columns: minmax(0, 1fr); }
+  .dl-rij { flex-wrap: wrap; gap: 8px 16px; }
+  .dl-rij-hoofd { flex-basis: 100%; }
+  .dl-rij .dc-status { width: auto; flex: 1; }
+}

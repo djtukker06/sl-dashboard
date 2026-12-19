@@ -1,0 +1,21 @@
+/* De openbare pagina van Wachtwoorden delen. Bouwt voort op de stijl van de ondertekenpagina
+   (ondertekenen.css: .ot, .ot-kaart, .ot-knop, .ot-veld). */
+.vl-slot { fill: none; stroke: #232323; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.vl-slot circle { fill: #232323; stroke: none; }
+.vl-let-op { padding: 12px 14px; border-left: 3px solid var(--ot-accent); border-radius: 0 6px 6px 0; background: #f6f0e8; font-size: 15px; line-height: 1.55; color: #3f3b38; }
+.vl-let-op strong { color: var(--ot-tekst); }
+.ot-veld input.vl-code { font-size: 26px; letter-spacing: .18em; padding-left: calc(14px + .18em); font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; text-transform: uppercase; }
+.vl-code::placeholder { color: #b9b2aa; }
+.vl-bericht { white-space: pre-wrap; color: #3f3b38; }
+.vl-item { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--ot-lijn); border-radius: 8px; }
+.vl-item h2 { font-size: 18px; line-height: 1.3; font-weight: 750; }
+.vl-regel { display: grid; gap: 4px; min-width: 0; }
+.vl-label { font-size: 13px; font-weight: 600; color: var(--ot-zacht); }
+.vl-rij { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vl-rij > a, .vl-rij > span:not(.vl-knopje) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vl-waarde { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 15px; }
+.vl-geheim { letter-spacing: .04em; }
+.vl-notitie { white-space: pre-wrap; }
+.vl-knopje { flex: none; min-height: 36px; padding: 6px 12px; border: 1px solid #8f8881; border-radius: 6px; background: #fff; color: var(--ot-tekst); font: 600 14px/1.2 'Manrope', system-ui, sans-serif; cursor: pointer; }
+.vl-knopje:hover { background: #f4f1ee; }
+.vl-knopje[aria-pressed='true'] { background: #efebe6; }

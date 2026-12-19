@@ -105,6 +105,7 @@ bestand staat een controletabel (elke regel `ok`) en wie er toegang heeft.
 | `0037_betaalcheck.sql` | Betaalcheck: `invoices.betaalcheck_na` (datum; leeg = een week na versturen, "Nee" in de pop-up zet hem op vandaag + 7). Alleen de server schrijft hem. Uitvoeren: `supabase/UITVOEREN_0037.sql`. De app werkt ook vóór 0037 ("Nee" wordt dan alleen op het apparaat onthouden) |
 | `0048_ondertekenen.sql` | E-sign: `onderteken_documenten`, `onderteken_toegang` (link en code, gehasht/versleuteld) en `onderteken_gebeurtenissen` (logboek, alleen toevoegen), plus de privé-bucket `ondertekend`. RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. Triggers leggen een verstuurde tekst en een ondertekend document vast, ook voor de service-role. Uitvoeren: `supabase/UITVOEREN_0048.sql` |
 | `0049_document_editor.sql` | Documenten en sjablonen bewerken: `onderteken_sjablonen` (aangepaste en eigen sjablonen; de originelen staan in de code) en de privé-bucket `documentbeelden` (screenshots, bestandsnaam = SHA-256). RLS aan, alleen de server. Na 0048. Uitvoeren: `supabase/UITVOEREN_0049.sql` |
+| `0051_wachtwoorden_delen.sql` | Wachtwoorden delen: `deel_links` (naam, status, geldigheid, foute pogingen, alleen de hash van het token) en `deel_geheimen` (de in de browser versleutelde inhoud). RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. `deel_openen()` opent in één transactie maximaal één keer; triggers wissen de inhoud bij elke statuswissel, ook voor de service-role. Niet in de back-up. Uitvoeren: `supabase/UITVOEREN_0051.sql` |
 | `0023_projectstatus.sql` | projectenbord: status `voorbereiding`/`bezig`/`wachten`/`afgerond` (`gepland` → `voorbereiding`, standaard `voorbereiding`), kolom `status_sinds` met trigger (zet "nu" bij elke statuswijziging; bestaande projecten krijgen hun laatste wijziging), indexen op status + status_sinds en deadline. RLS ongewijzigd |
 
 **Uitvoeren:** Supabase-dashboard → je project → **SQL Editor** → *New query* → plak het hele
@@ -612,6 +613,33 @@ Aanzetten: voer `supabase/UITVOEREN_0048.sql` en daarna `UITVOEREN_0049.sql` uit
 (`deelUrl()` in `lib/auth/site.ts`), daarbuiten `NEXT_PUBLIC_SITE_URL`.
 
 Tests: `node scripts/test-ondertekenen.mjs` en `node scripts/test-rls.mjs` (0048, 0049).
+
+## Wachtwoorden delen
+
+Module **Delen** (`/delen`): inloggegevens, zoals een WordPress-login, veilig met een klant
+delen. De klant krijgt een link en apart een code (bijvoorbeeld via WhatsApp). Na één keer openen
+zijn de gegevens weg.
+
+- **In de browser versleuteld** (`lib/delen/sleutel.ts`, WebCrypto). De sleutel staat achter de
+  `#` van de link (`/veilig/<token>#<sleutel>`). Browsers sturen dat deel nooit naar de server, ook
+  niet in link-previews. De sleutel voor de inhoud wordt afgeleid uit linksleutel + code
+  (PBKDF2-SHA256 310.000×, dan HKDF). Versleuteld wordt met AES-256-GCM. De server bewaart alleen
+  versleutelde bytes, de SHA-256 van het token en de SHA-256 van een afgeleide "toegang". Server
+  en database zien dus nooit het wachtwoord, de linksleutel of de code. Een gelekte database
+  zonder link is niet te openen.
+- **Eenmalig.** Openen gaat via `deel_openen()` (migratie 0051): in één transactie, met rijslot,
+  de toegang vergelijken. Bij de juiste toegang komt de inhoud één keer terug en wordt meteen
+  verwijderd. Na 5 foute codes is de link geblokkeerd en is de inhoud weg. Daarnaast geldt een
+  limiet per IP-adres. Verlopen (1 uur tot 30 dagen) of intrekken wist de inhoud ook.
+- **Link en code zie je één keer**, direct na het aanmaken. Ze worden nergens bewaard, ook niet
+  bij ons. Kwijt? Maak een nieuwe deellink. Het overzicht toont alleen naam en status (geopend,
+  verlopen, ingetrokken, geblokkeerd). Gesloten links verdwijnen na 90 dagen.
+- Bewust **niet in de back-up**: een teruggezette back-up mag een geopende link nooit weer
+  openzetten. Links gebruiken live `https://crm.studio-levant.nl` (`deelUrl()`).
+
+Aanzetten: voer `supabase/UITVOEREN_0051.sql` uit. Er is geen extra sleutel in Vercel nodig.
+
+Tests: `node scripts/test-delen.mjs` en `node scripts/test-rls.mjs` (0051).
 
 ## Klanten & projecten
 

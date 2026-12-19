@@ -235,7 +235,8 @@ await test("systeemBewijs alleen in lib/supabase/systeem.ts; systeemClient allee
     path.join("lib", "auth", "wachtwoordwissel.ts"),
     path.join("lib", "agenda", "feed.ts"),
     path.join("lib", "ondertekenen", "publiek.ts"),
-    path.join("lib", "uitgaven", "scan-publiek.ts")
+    path.join("lib", "uitgaven", "scan-publiek.ts"),
+    path.join("lib", "delen", "publiek.ts")
   ]);
   const gebruikers = code.filter((f) => /from ['"]@\/lib\/supabase\/systeem['"]/.test(lees(f)) || /\bsysteemClient\(/.test(lees(f)));
   const fout = gebruikers.filter((f) => !toegestaan.has(f));

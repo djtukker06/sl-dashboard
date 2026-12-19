@@ -22,6 +22,7 @@ export const maxDuration = 300;
 //   4. terugkerende facturen (0036): die gaan om 9:00 Nederlandse tijd via /api/cron/facturen
 //      (Supabase pg_cron). Hier alleen na 9:00, dus de nachtrun (03:00 UTC) en de GitHub-run
 //      (06:17 UTC) slaan ze over: nooit meer 's nachts een factuur.
+//   5. vangnetten: Studio Levant-agenda, verlopen deellinks (0051), domeincheck.
 export const GET = cronRoute('dagelijks', async (_request, { service, bron }) => {
   const hb = await heartbeat(service, bron);
   await opruimen(service);
@@ -50,6 +51,10 @@ export const GET = cronRoute('dagelijks', async (_request, { service, bron }) =>
   }
   // Vangnet: de agenda "Studio Levant" in iCloud bij iedereen gelijktrekken (0046).
   await syncSlVoorTeam(service).catch((e) => logFout('[cron] Studio Levant-agenda', e));
+  // Wachtwoorden delen (0051): verlopen deellinks sluiten, zodat hun versleutelde inhoud weg is.
+  // (Het overzicht en de openbare pagina doen dit ook zelf; dit is het vangnet.)
+  const delen = await service.rpc('deel_opruimen');
+  if (delen.error && !tabelOntbreekt(delen.error)) logFout('[cron] deellinks opruimen', delen.error);
   // Vangnet voor de domeincheck (0047; normaal elke 3 uur via /api/cron/domeinen).
   await controleerEnBewaar(service).catch((e) => {
     if (!tabelOntbreekt(e)) logFout('[cron] domeinen', e);
