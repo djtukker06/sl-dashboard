@@ -211,8 +211,10 @@ function Bonnetjes({
       laadLeveranciers();
       setTeller((t) => t + 1); // thumbnails ophalen
       if (nieuw.length === 1 && !fouten) {
+        // Eén bon: meteen het boekingsformulier openen (tenzij er al een ander bonnetje open staat).
         const u = nieuw[0];
         const ontbreekt = ontbrekendeVelden(u);
+        setSelectie((s) => s ?? u);
         toast(`Geüpload: ${uploadNaam(u)}${ontbreekt.length ? ` — ${ontbreektMelding(ontbreekt)}` : ''}`, {
           actie: { label: ontbreekt.length ? 'Aanvullen' : 'Openen', onClick: () => setSelectie(u) }
         });
@@ -612,7 +614,7 @@ function Kaartje({
       type="button"
       className={`ug-kaart${open ? ' is-open' : ''}`}
       onClick={onOpen}
-      aria-label={`${uploadNaam(u)}, ${meta(u)}${!uitlezen && aandachtVoor(u) ? `, ${AANDACHT[aandachtVoor(u)!].label.toLowerCase()}` : ''}`}
+      aria-label={`${uploadNaam(u)}, ${meta(u)}${!uitlezen && aandacht(u) ? `, ${AANDACHT[aandacht(u)!].label.toLowerCase()}` : ''}`}
     >
       <span className="ug-kaart-beeld">
         {voorbeeld ? (
@@ -645,18 +647,24 @@ function Kaartje({
 
 const AANDACHT = {
   aanvullen: { label: 'Aanvullen', klasse: 'is-aanvullen' },
-  controleren: { label: 'Controleren', klasse: 'is-controleren' }
+  controleren: { label: 'Controleren', klasse: 'is-controleren' },
+  boeken: { label: 'Te boeken', klasse: 'is-boeken' }
 } as const;
 
-/** "Aanvullen" (leverancier, datum of bedrag ontbreekt) of "Controleren" (onzeker uitgelezen). */
+/** Aanvullen/controleren gaat voor; daarna "Te boeken" zolang het bonnetje nog concept is. */
+const aandacht = (u: Uitgave): keyof typeof AANDACHT | null => aandachtVoor(u) ?? (u.status === 'concept' ? 'boeken' : null);
+
+/** "Aanvullen" (leverancier, datum of bedrag ontbreekt), "Controleren" (onzeker uitgelezen) of "Te boeken" (concept). */
 function AandachtBadge({ u }: { u: Uitgave }) {
-  const a = aandachtVoor(u);
+  const a = aandacht(u);
   if (!a) return null;
   const ontbreekt = ontbrekendeVelden(u);
   const titel =
     a === 'aanvullen'
       ? `Nog invullen: ${ontbreekt.map((v) => VERPLICHT_LABEL[v].naam).join(', ')}`
-      : `Controleer: ${u.aiOnzeker.map((v) => VERPLICHT_LABEL[v].naam).join(', ')}`;
+      : a === 'controleren'
+        ? `Controleer: ${u.aiOnzeker.map((v) => VERPLICHT_LABEL[v].naam).join(', ')}`
+        : 'Nog niet geboekt: telt nog niet mee in de boekhouding';
   return (
     <span className={`ug-badge ${AANDACHT[a].klasse}`} title={titel}>
       {AANDACHT[a].label}
