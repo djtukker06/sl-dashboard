@@ -14,6 +14,7 @@ import { HANDTEKENING_BEELDEN } from '@/lib/mail/handtekening-beelden';
 import { metImap } from '@/lib/mail/imap';
 import { mapVoorRol } from '@/lib/mail/mappen';
 import { logFout } from '@/lib/log';
+import { kopieerFactuurMetService } from '@/lib/drive/kopieen';
 
 // Terugkerende facturen (migratie 0036): het aanmaken en versturen. Om 9:00 Nederlandse tijd
 // roept /api/cron/facturen (via Supabase pg_cron) verwerkTerugkerend() aan; de knop "Opnieuw versturen" in het
@@ -149,6 +150,9 @@ async function voerUit(service: SupabaseClient, s: SjabloonRij, vandaag: string,
   }
 
   await service.from('terugkerende_facturen').update({ laatste_factuur_id: factuur.id, laatste_fout: null }).eq('id', s.id);
+  // Kopie van de PDF naar Google Drive (Boekhouding/Factuur), net als bij een gewone factuur.
+  // Best effort: gooit nooit en houdt het versturen hooguit even op.
+  await kopieerFactuurMetService(service, factuur.id);
 
   if (!s.versturen) return { sjabloon: s.id, status: 'aangemaakt', factuurnummer: factuur.invoiceNumber };
   // Akkoord vooraf (0038): zonder akkoord voor deze periode wel aanmaken, niet versturen. "Nu

@@ -6,7 +6,8 @@ import { veiligeBestandsnaam } from '@/lib/invoice/bestandsnaam';
 import { exportBestandsnaam, isDatum } from '@/lib/uitgaven/model';
 import { ontbrekendeEnv } from './config';
 import { bonnetjeNaam, boekhoudPad, dagVan, DriveFout, foutTekst, jaarVan, MELDING, metNummer, type KopieSoort } from './kern';
-import { verbind, type Verbinding } from './koppeling';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { verbind, verbindMetService, type Verbinding } from './koppeling';
 import { zorgVoorPad } from './mappen';
 
 // Kopieën naar Boekhouding/Factuur en Boekhouding/Prijsopgaven|Bonnetjes/<jaar> in Drive.
@@ -18,6 +19,8 @@ import { zorgVoorPad } from './mappen';
 // - drive_kopieen houdt per bron bij welk Storage-pad gekopieerd is. Zelfde pad = niets te
 //   doen; ander pad (factuur bewerkt → nieuwe PDF) = de inhoud van hetzelfde Drive-bestand
 //   wordt vervangen (geen dubbele bestanden).
+// - Terugkerende facturen (cron, "Nu factureren") hebben geen teamlid in de aanroep: die
+//   gebruiken kopieerFactuurMetService() direct na het aanmaken (lib/invoice/terugkerend.ts).
 // - kopieerBestaande() doet hetzelfde voor alles wat er al was (knop voor de eigenaar),
 //   in porties binnen een tijdslimiet; opnieuw draaien slaat het gekopieerde over.
 // - Logs: elke regel begint met "[drive]" (zoeken in de Vercel-logs). Per kopie een
@@ -191,6 +194,24 @@ async function kopieer(v: Verbinding, soort: KopieSoort, id: string, controleer:
 export async function kopieerNaarDrive(bewijs: TeamlidBewijs, soort: KopieSoort, id: string): Promise<KopieResultaat> {
   const v = await verbind(bewijs);
   return kopieer(v, soort, id, true);
+}
+
+/**
+ * Kopie van een factuur naar Drive vanuit code zonder teamlid en zonder `after` (de cron en
+ * "Nu factureren" voor terugkerende facturen): meteen, met de al gecontroleerde service-role
+ * client. Gooit nooit en wacht hooguit `maxMs`; daarna loopt de factuurflow gewoon door.
+ */
+export async function kopieerFactuurMetService(service: SupabaseClient, id: string, maxMs = 25_000): Promise<void> {
+  const label = `kopie factuur ${id} (terugkerend)`;
+  if (ontbrekendeEnv().length) return;
+  let klok: ReturnType<typeof setTimeout> | undefined;
+  const werk = metDriveLog(
+    label,
+    async () => kopieer(await verbindMetService(service), 'factuur', id, true),
+    (r) => (r.uitkomst === 'geen_bestand' ? 'geen PDF gevonden, niets gekopieerd' : `${r.uitkomst} → ${r.map}/${r.naam}`)
+  );
+  await Promise.race([werk, new Promise<void>((klaar) => (klok = setTimeout(klaar, maxMs)))]);
+  clearTimeout(klok);
 }
 
 /** Geen fout maar een toestand (niet ingericht/gekoppeld): één korte info-regel. */

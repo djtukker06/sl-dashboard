@@ -41,6 +41,15 @@ export const PATCH = uitgavenRoute(async (request, ctx: Ctx, sb, lid) => {
   if (status === 'verwerkt' && (!datum || totaal === null || totaal === undefined)) {
     return fout(400, 'Vul eerst een datum en een bedrag in voordat je de uitgave op verwerkt zet.');
   }
+  // Gekoppeld aan een bankregel = geboekt: terug naar concept kan pas na het ontkoppelen (anders
+  // staat er "Te boeken" bij een bonnetje dat al aan een betaling hangt en telt het niet mee).
+  // Zonder boekhoudrechten of -tabellen is er niets te lezen; dan geldt de controle niet.
+  if (status === 'concept' && uitgave.status === 'verwerkt') {
+    const { data: gekoppeld } = await sb.from('bk_koppelingen').select('id').eq('bron', 'uitgave').eq('bron_id', id).limit(1);
+    if (gekoppeld?.length) {
+      return fout(409, 'Dit bonnetje is gekoppeld aan een bankregel. Ontkoppel het eerst (onder Betaling → Bekijken); daarna kan het terug naar concept.');
+    }
+  }
   // Wie zelf iets invult, vervangt de melding van het uitlezen (mislukt, of "kon … niet lezen").
   const kolommen: Record<string, unknown> = { ...p.waarde, ...(uitgave.aiMelding ? { ai_message: '' } : {}) };
   // Een client die alleen aiVelden stuurt, houdt de bestaande onzeker-markeringen.
