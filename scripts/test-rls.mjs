@@ -71,6 +71,7 @@
 //
 // Gebruik:  node scripts/test-rls.mjs        (vereist de devDependency @electric-sql/pglite)
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -2039,8 +2040,83 @@ async function scenarioE() {
   await db.query("delete from public.clients where id = $1", [esKlant]);
   check((await db.query(`select client_id from ${DOC} where id = $1`, [D.klaar])).rows[0].client_id === null, "E: klant verwijderen kan bij een ondertekend document");
 
+  // 0051: Wachtwoorden delen. Alleen de server; eenmalig openen bewaakt de database zelf.
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0051.sql"), "UITVOEREN_0051.sql"), "E: UITVOEREN_0051 (1e keer)");
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0051.sql"), "UITVOEREN_0051.sql (2x)"), "E: UITVOEREN_0051 (2e keer)");
+  check(lees("supabase/UITVOEREN_0051.sql") === lees("supabase/migrations/0051_wachtwoorden_delen.sql"), "E: UITVOEREN_0051 gelijk aan de migratie");
+  const hex = (s) => createHash("sha256").update(s).digest("hex");
+  const GEHEIM = (id, toegang) => [
+    "insert into public.deel_geheimen (link_id, versie, iteraties, salt, iv, data, toegang_hash) values ($1, 1, 310000, repeat('s', 22), repeat('i', 16), repeat('d', 40), $2)",
+    [id, hex(toegang)]
+  ];
+  const nieuweLink = async (naam, extra = "now() + interval '7 days'") => {
+    const id = (await db.query(`insert into public.deel_links (token_hash, naam, verloopt_op, aangemaakt_door) values ($1, $2, ${extra}, $3) returning id`, [hex(`t-${naam}`), naam, U.daniel])).rows[0].id;
+    await db.query(...GEHEIM(id, `g-${naam}`));
+    return id;
+  };
+  const openDeel = async (naam, toegang) => (await db.query("select public.deel_openen($1, $2) as u", [hex(`t-${naam}`), hex(toegang)])).rows[0].u;
+  const geheimen = async (id) => (await db.query("select count(*)::int as n from public.deel_geheimen where link_id = $1", [id])).rows[0].n;
+  const linkStatus = async (id) => (await db.query("select status, pogingen from public.deel_links where id = $1", [id])).rows[0];
+  await db.exec("set role service_role");
+  const L = { goed: await nieuweLink("goed"), blok: await nieuweLink("blok"), weg: await nieuweLink("weg"), los: await nieuweLink("los") };
+  await db.exec("reset role");
+  for (const t of ["deel_links", "deel_geheimen"]) {
+    for (const wie of ["anon", "indringer", "daniel"]) {
+      const r = wie === "anon" ? await als(db, wie, `select * from public.${t}`) : await alsMetAal(db, wie, "aal2", `select * from public.${t}`);
+      check(geweigerd(r), `E: ${wie} leest ${t} niet rechtstreeks`, uitleg(r));
+    }
+  }
+  for (const wie of ["anon", "daniel"]) {
+    const sql = "select public.deel_openen(repeat('a', 64), repeat('b', 64))";
+    const r = wie === "anon" ? await als(db, wie, sql) : await alsMetAal(db, wie, "aal2", sql);
+    check(!r.ok, `E: ${wie} roept deel_openen() niet rechtstreeks aan`, uitleg(r));
+  }
+  await db.exec("set role service_role");
+  // Foute code: tellen, de inhoud blijft. Daarna de juiste: één keer de inhoud, dan weg.
+  let u = await openDeel("goed", "fout");
+  check(u.uitkomst === "fout" && u.over === 4, "E: delen: foute code telt (nog 4)", JSON.stringify(u));
+  check((await geheimen(L.goed)) === 1, "E: delen: na een foute code staat de inhoud er nog");
+  u = await openDeel("goed", "g-goed");
+  check(u.uitkomst === "goed" && u.data === "d".repeat(40) && u.iv === "i".repeat(16), "E: delen: juiste toegang geeft de inhoud", JSON.stringify(u));
+  check((await geheimen(L.goed)) === 0 && (await linkStatus(L.goed)).status === "geopend", "E: delen: na openen is de inhoud weg en de link geopend");
+  u = await openDeel("goed", "g-goed");
+  check(u.uitkomst === "geopend" && !u.data, "E: delen: een tweede keer openen geeft niets", JSON.stringify(u));
+  // Vijf foute codes: geblokkeerd en weg, ook daarna met de juiste code.
+  for (let i = 0; i < 5; i++) u = await openDeel("blok", `fout-${i}`);
+  check(u.uitkomst === "geblokkeerd" && (await geheimen(L.blok)) === 0, "E: delen: na 5 foute codes geblokkeerd en de inhoud weg", JSON.stringify(u));
+  check((await openDeel("blok", "g-blok")).uitkomst === "geblokkeerd", "E: delen: geblokkeerd blijft dicht, ook met de juiste code");
+  check((await openDeel("bestaat-niet", "x")).uitkomst === "onbekend", "E: delen: onbekend token");
+  // Intrekken = inhoud weg (trigger); niets gaat weer open.
+  await db.query("update public.deel_links set status = 'ingetrokken', gesloten_op = now() where id = $1", [L.weg]);
+  check((await geheimen(L.weg)) === 0 && (await openDeel("weg", "g-weg")).uitkomst === "ingetrokken", "E: delen: intrekken wist de inhoud");
+  await db.exec("reset role");
+  await magNiet("delen: gesloten link weer openzetten", "update public.deel_links set status = 'open', gesloten_op = null where id = $1", [L.weg]);
+  await magNiet("delen: geopende link weer openzetten", "update public.deel_links set status = 'open', gesloten_op = null, geopend_op = null where id = $1", [L.goed]);
+  await magNiet("delen: inhoud wijzigen", "update public.deel_geheimen set data = repeat('e', 40) where link_id = $1", [L.los]);
+  await magNiet("delen: inhoud los verwijderen (link blijft open)", "delete from public.deel_geheimen where link_id = $1", [L.los]);
+  await magNiet("delen: inhoud bij een gesloten link zetten", ...GEHEIM(L.weg, "nieuw"));
+  await magNiet("delen: geldigheid verlengen", "update public.deel_links set verloopt_op = verloopt_op + interval '1 day' where id = $1", [L.los]);
+  await magNiet("delen: foute pogingen terugzetten", "update public.deel_links set pogingen = 0 where id = $1", [L.blok]);
+  await magNiet("delen: langer dan 31 dagen geldig", "insert into public.deel_links (token_hash, naam, verloopt_op) values (repeat('f', 64), 'x', now() + interval '40 days')");
+  await mag("delen: naam van een gesloten link aanpassen", "update public.deel_links set naam = 'nieuw' where id = $1", [L.weg]);
+  // Verlopen: openen en opruimen sluiten de link en wissen de inhoud.
+  await db.exec("set role service_role");
+  const kort = await nieuweLink("kort", "now() + interval '150 milliseconds'");
+  const kort2 = await nieuweLink("kort2", "now() + interval '150 milliseconds'");
+  await db.query("select pg_sleep(0.3)");
+  u = await openDeel("kort", "g-kort");
+  check(u.uitkomst === "verlopen" && !u.data && (await geheimen(kort)) === 0, "E: delen: verlopen link geeft niets meer en is gewist", JSON.stringify(u));
+  const opgeruimd = (await db.query("select public.deel_opruimen() as n")).rows[0].n;
+  check(opgeruimd === 1 && (await geheimen(kort2)) === 0 && (await linkStatus(kort2)).status === "verlopen", "E: delen: opruimen sluit verlopen links", String(opgeruimd));
+  // Een open link verwijderen neemt de inhoud mee.
+  await db.query("delete from public.deel_links where id = $1", [L.los]);
+  check((await geheimen(L.los)) === 0, "E: delen: link verwijderen neemt de inhoud mee");
+  await db.exec("reset role");
+  // Een account verwijderen blijft kunnen (maker wordt leeg).
+  check((await db.query("select count(*)::int as n from public.deel_links where aangemaakt_door = $1", [U.daniel])).rows[0].n > 0, "E: delen: maker vastgelegd");
+
   await db.close();
-  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign: UITVOEREN_0028–0032, 0035, 0041, 0048, 0049): ok");
+  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign, delen: UITVOEREN_0028–0032, 0035, 0041, 0048–0049, 0051): ok");
 }
 
 await scenarioA();

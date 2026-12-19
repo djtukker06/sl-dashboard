@@ -31,6 +31,7 @@ import './bestanden.css';
 import './notities.css';
 import './social.css';
 import './documenten.css';
+import './delen.css';
 
 // Gedeelde shell voor alle ingelogde React-pagina's (dashboard, mail, agenda, boekhouding, social, account).
 // Login, wachtwoordherstel en /geen-toegang staan buiten deze route-group en dus zonder rail.

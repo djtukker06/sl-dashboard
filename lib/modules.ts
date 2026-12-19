@@ -109,6 +109,20 @@ export const MODULES: Module[] = [
     snelactie: { label: 'Nieuw document', href: '/documenten/nieuw' }
   },
   {
+    // Wachtwoorden delen: inloggegevens (bv. een WordPress-login) veilig met een klant delen via
+    // een openbare link (/veilig/<token>#<sleutel>) plus een losse code. In de browser
+    // versleuteld, na één keer openen weg. Migratie 0051, API /api/delen (team) en
+    // /api/veilig (klant). Zie lib/delen/sleutel.ts.
+    id: 'delen',
+    naam: 'Wachtwoorden delen',
+    kort: 'Delen',
+    beschrijving: 'Inloggegevens veilig en eenmalig delen met een klant',
+    href: '/delen',
+    icoon: 'delen',
+    actief: true,
+    snelactie: { label: 'Nieuwe deellink', href: '/delen/nieuw' }
+  },
+  {
     // Eén tab voor de administratie: facturen (/facturen/**, ongewijzigd), bonnetjes &
     // inkoopfacturen (/boekhouding/bonnetjes; /uitgaven stuurt daarheen door) en de boekhouding
     // zelf (bank, btw-aangifte, activa, rapporten en jaarrekening onder /boekhouding/**).

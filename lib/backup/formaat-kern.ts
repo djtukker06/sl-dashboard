@@ -261,7 +261,9 @@ export const TABELLEN: TabelDef[] = [
 ];
 
 /** Tabellen die bewust niet in de export staan. */
-export const NIET_EXPORTEREN = new Set(['inlog_pogingen']);
+// deel_links/deel_geheimen (0051): eenmalige deellinks. Een teruggezette back-up mag een
+// geopende of verlopen link nooit weer openzetten.
+export const NIET_EXPORTEREN = new Set(['inlog_pogingen', 'deel_links', 'deel_geheimen']);
 
 /**
  * Storage-buckets in de back-up. mail-tmp en uitgaven-export zijn tijdelijk. social-media
