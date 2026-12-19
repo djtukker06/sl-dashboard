@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages/messages';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { dbFout } from './api';
@@ -37,6 +38,15 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const MAX_BESTANDEN = 4;
 /** Na zoveel ms geen tweede poging meer (de route heeft maxDuration 120). */
 const TWEEDE_POGING_TOT_MS = 55_000;
+
+/** De API-sleutel wordt geweigerd (ongeldig, ingetrokken) of heeft geen rechten/tegoed: een tweede poging helpt dan niet. */
+const isSleutelFout = (e: unknown) =>
+  e instanceof Anthropic.AuthenticationError ||
+  e instanceof Anthropic.PermissionDeniedError ||
+  (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message));
+
+export const MELDING_SLEUTEL =
+  'Automatisch uitlezen werkt niet: de Anthropic-API-sleutel op de server is ongeldig, ingetrokken of zonder tegoed. Vul de velden zelf in; de beheerder moet ANTHROPIC_API_KEY vernieuwen.';
 
 /**
  * Zet een HEIC/HEIF-bestand om naar JPEG en vervangt het in Storage en in expense_files
@@ -129,6 +139,7 @@ async function leesMetClaude(blokken: ContentBlockParam[], systeem: string, vand
     console.info(`[uitgaven] ${MODEL} (${((Date.now() - start) / 1000).toFixed(1)} s): ${zekerheidTekst(eerste)}`);
   } catch (e) {
     console.warn(`[uitgaven] ${MODEL} mislukt: ${(e as Error)?.message ?? e}`);
+    if (isSleutelFout(e)) throw e;
   }
   const nodig = eerste ? tweedePogingNodig(eerste) : ['leverancier', 'datum', 'totaal'];
   if (!nodig.length) return eerste!;
@@ -208,7 +219,10 @@ export async function leesUitgaveUit(sb: SupabaseClient, id: string, vandaag: st
       }
     } catch (e) {
       console.error('[uitgaven] uitlezen', (e as Error)?.message ?? e);
-      kolommen = { ai_status: 'mislukt', ai_message: 'Automatisch uitlezen is niet gelukt. Vul de velden zelf in.' };
+      kolommen = {
+        ai_status: 'mislukt',
+        ai_message: isSleutelFout(e) ? MELDING_SLEUTEL : 'Automatisch uitlezen is niet gelukt. Vul de velden zelf in.'
+      };
     }
   }
 
