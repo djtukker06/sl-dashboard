@@ -69,8 +69,8 @@ export function isGeldigBewijs(b: unknown): b is TeamlidBewijs {
  * pogingenlimiet, de cron na controle van CRON_SECRET). ALLEEN voor lib/supabase/systeem.ts;
  * scripts/test-beveiliging.mjs controleert dat niemand anders dit importeert.
  */
-export type SysteemDoel = 'audit' | 'inlogpogingen' | 'cron' | 'wachtwoord' | 'agendafeed' | 'ondertekenen';
-const SYSTEEM_DOELEN = new Set<SysteemDoel>(['audit', 'inlogpogingen', 'cron', 'wachtwoord', 'agendafeed', 'ondertekenen']);
+export type SysteemDoel = 'audit' | 'inlogpogingen' | 'cron' | 'wachtwoord' | 'agendafeed' | 'ondertekenen' | 'bonscan';
+const SYSTEEM_DOELEN = new Set<SysteemDoel>(['audit', 'inlogpogingen', 'cron', 'wachtwoord', 'agendafeed', 'ondertekenen', 'bonscan']);
 export function systeemBewijs(doel: SysteemDoel): TeamlidBewijs {
   if (!SYSTEEM_DOELEN.has(doel)) throw new Error('Onbekend systeemdoel.');
   return maakBewijs();

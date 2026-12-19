@@ -12,6 +12,8 @@ import { systeemBewijs, type SysteemDoel } from '@/lib/auth/team';
 //                    controle van het geheime token (lib/agenda/feed.ts)
 //   'ondertekenen'   de openbare ondertekenpagina van E-sign, alleen na controle van het geheime
 //                    token uit de link (lib/ondertekenen/publiek.ts)
+//   'bonscan'        de telefoonpagina voor een bonnetje (/bon/<token>), alleen na controle van
+//                    het geheime token uit de QR-code (lib/uitgaven/scan-publiek.ts)
 // Alleen een vaste lijst bestanden mag dit importeren (scripts/test-beveiliging.mjs controleert
 // dat); gebruik voor alles wat een gebruiker doet createServiceRoleClient(lid.bewijs).
 export function systeemClient(doel: SysteemDoel) {

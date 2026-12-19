@@ -33,6 +33,7 @@ import { uploadNaam } from './RecenteBonnetjes';
 import { Toevoegen } from './Toevoegen';
 import { UitgavePaneel } from './UitgavePaneel';
 import { useUploads } from './useUploads';
+import { TelefoonScan } from './TelefoonScan';
 
 // Bonnetjes & inkoopfacturen: uploaden en snel terugvinden. Geen boekhoudpakket: de velden
 // (leverancier, datum, bedrag, …) zijn optioneel en vooral hulp bij het zoeken. Btw-overzicht
@@ -129,6 +130,7 @@ function Bonnetjes({
   const [laadFout, setLaadFout] = useState<{ sleutel: string; fout: Error } | null>(null);
   const [teller, setTeller] = useState(0);
   const [selectie, setSelectie] = useState<Uitgave | null>(null);
+  const [telefoon, setTelefoon] = useState(false);
   const [leveranciers, setLeveranciers] = useState<Leverancier[]>([]);
   const [meerOpen, setMeerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -246,7 +248,7 @@ function Bonnetjes({
         setMeerOpen(false);
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || typtIn(e.target) || selectie || exportOpen || tab !== 'overzicht') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typtIn(e.target) || selectie || exportOpen || telefoon || tab !== 'overzicht') return;
       if (e.key === '/') {
         e.preventDefault();
         zoekRef.current?.focus();
@@ -257,7 +259,7 @@ function Bonnetjes({
     }
     document.addEventListener('keydown', toets);
     return () => document.removeEventListener('keydown', toets);
-  }, [selectie, exportOpen, meerOpen, tab]);
+  }, [selectie, exportOpen, telefoon, meerOpen, tab]);
 
   useEffect(() => {
     if (!meerOpen) return;
@@ -341,7 +343,7 @@ function Bonnetjes({
         </div>
       ) : (
         <div className="ug-inhoud">
-          <Toevoegen items={items} onBestanden={onBestanden} onWis={wis} nadruk={toevoegen} kiezer={kiezerRef} />
+          <Toevoegen items={items} onBestanden={onBestanden} onWis={wis} nadruk={toevoegen} kiezer={kiezerRef} onTelefoon={() => setTelefoon(true)} />
 
           {/* ---------- zoeken ---------- */}
           <div className="ug-zoekblok">
@@ -584,6 +586,18 @@ function Bonnetjes({
       )}
 
       {exportOpen && <ExportDialoog vandaag={vandaag} onSluit={() => setExportOpen(false)} />}
+      {telefoon && (
+        <TelefoonScan
+          onSluit={() => setTelefoon(false)}
+          onKlaar={(u) => {
+            setTelefoon(false);
+            verwerk(u);
+            laadLeveranciers();
+            setTeller((t) => t + 1); // thumbnails ophalen
+            setSelectie(u);
+          }}
+        />
+      )}
     </div>
   );
 }

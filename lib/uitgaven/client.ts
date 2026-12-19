@@ -78,7 +78,12 @@ export const uitgavenApi = {
   zipExport: (params: Record<string, string | undefined>) =>
     api<{ delen: { naam: string; url: string; aantal: number }[] }>(`/api/uitgaven/export?${qs({ ...params, formaat: 'zip' })}`),
   uitMail: (b: { mb?: string; map: string; uid: number; deel: string; onderwerp?: string }) =>
-    api<{ uitgave: Uitgave }>('/api/uitgaven/uit-mail', { method: 'POST', body: body(b) })
+    api<{ uitgave: Uitgave }>('/api/uitgaven/uit-mail', { method: 'POST', body: body(b) }),
+  // Foto via de telefoon (QR-code): link maken, status vragen, annuleren.
+  scan: () => api<{ id: string; url: string; verlooptOp: string }>('/api/uitgaven/scan', { method: 'POST' }),
+  scanStatus: (id: string) =>
+    api<{ status: 'wacht' | 'klaar' | 'geannuleerd' | 'verlopen'; uitgaveId: string | null; fotos: number }>(`/api/uitgaven/scan/${id}`),
+  scanAnnuleer: (id: string) => api<{ ok: true }>(`/api/uitgaven/scan/${id}`, { method: 'DELETE' })
 };
 
 export const bestandUrl = (uitgaveId: string, bestandId: string, download = false) =>

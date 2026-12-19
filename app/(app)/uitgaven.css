@@ -795,3 +795,10 @@ button.ug-kwartaal:hover { border-color: #4a4847; }
   .ug-betaling-item { grid-template-columns: minmax(0, 1fr) auto; }
   .ug-betaling-item > :last-child { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* Foto met je telefoon: QR-code op de laptop (TelefoonScan.tsx). */
+.ug-scan { width: min(420px, calc(100vw - 32px)); }
+.ug-scan-qr { justify-self: center; width: 232px; padding: 10px; border-radius: 6px; background: #fff; }
+.ug-scan-qr svg { display: block; width: 100%; height: auto; }
+.ug-scan-stappen { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.5; }
+.ug-scan-wacht { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; color: var(--sl-muted); }

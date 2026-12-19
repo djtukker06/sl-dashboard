@@ -65,7 +65,14 @@ export async function proxy(request: NextRequest) {
   // toegang en wordt door de pagina en de routes zelf gecontroleerd (lib/ondertekenen/
   // publiek.ts, fail closed). Een sessie van het team speelt hier geen rol, dus geen
   // sessiecontrole of -verversing. Exact deze paden, geen voorvoegsel.
-  if (/^\/ondertekenen\/[A-Za-z0-9_-]{43}$/.test(pad) || /^\/api\/ondertekenen\/[A-Za-z0-9_-]{43}\/(code|verifieer|bekeken|ondertekenen|pdf|beeld\/[0-9a-f]{64}\.(jpg|png|webp))$/.test(pad)) {
+  // Idem voor de telefoonpagina van een bonnetje (QR-code op de laptop): het token is de toegang
+  // en wordt gecontroleerd in lib/uitgaven/scan-publiek.ts (fail closed).
+  if (
+    /^\/ondertekenen\/[A-Za-z0-9_-]{43}$/.test(pad) ||
+    /^\/api\/ondertekenen\/[A-Za-z0-9_-]{43}\/(code|verifieer|bekeken|ondertekenen|pdf|beeld\/[0-9a-f]{64}\.(jpg|png|webp))$/.test(pad) ||
+    /^\/bon\/[A-Za-z0-9_-]{43}$/.test(pad) ||
+    /^\/api\/bon-scan\/[A-Za-z0-9_-]{43}\/(upload-url|klaar)$/.test(pad)
+  ) {
     const res = volgende();
     if (csp) res.headers.set('Content-Security-Policy', csp);
     res.headers.set('Cache-Control', 'private, no-store');
