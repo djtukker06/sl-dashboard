@@ -5,7 +5,9 @@ import { useToast } from '@/components/agenda/Toast';
 import { KlantKiezer } from '@/components/agenda/KlantKiezer';
 import { bestandUrl, euro, uitgavenApi, UitgavenApiFout, uploadBonnetje } from '@/lib/uitgaven/client';
 import {
+  BETAALWIJZEN,
   BTW_TARIEVEN,
+  CATEGORIEEN,
   SOORTEN,
   bedragNL,
   btwUitTotaal,
@@ -27,6 +29,7 @@ import {
 import { LeverancierVeld } from './LeverancierVeld';
 import { UgIcoon } from './Iconen';
 import { uploadNaam } from './RecenteBonnetjes';
+import { BonBetaling } from './BonBetaling';
 
 // Paneel rechts bij één upload: groot voorbeeld, downloaden en verwijderen. Leverancier,
 // datum en bedrag zijn verplicht: Claude leest ze uit; lukt dat niet, dan staan die velden
@@ -34,6 +37,11 @@ import { uploadNaam } from './RecenteBonnetjes';
 // het eerste ontbrekende veld de focus. Twijfelde Claude ("onzeker"), dan staat er
 // "Controleer dit" met een knop "Klopt". De overige gegevens zijn optioneel. Door Claude
 // ingevulde velden krijgen een stip.
+//
+// Boeken: een nieuw bonnetje is een concept en telt nog niet mee in de boekhouding. Het paneel
+// is daarom meteen het boekingsformulier (gegevens open, ook categorie en betaalwijze) met
+// de knop "Boeken" (status verwerkt). Daarna blijft het paneel open en toont BonBetaling de
+// bankregel die erbij hoort (of de beste kandidaten om met één klik te koppelen).
 
 type Form = {
   soort: string;
@@ -44,6 +52,8 @@ type Form = {
   btwBedrag: string;
   btwTarief: string;
   factuurnummer: string;
+  categorie: string;
+  betaaldVia: string;
   notitie: string;
 };
 
@@ -57,6 +67,8 @@ function naarForm(u: Uitgave): Form {
     btwBedrag: u.btwBedrag === null ? '' : bedragNL(u.btwBedrag),
     btwTarief: u.btwTarief ?? '',
     factuurnummer: u.factuurnummer,
+    categorie: u.categorie ?? '',
+    betaaldVia: u.betaaldVia ?? '',
     notitie: u.notitie
   };
 }
@@ -68,7 +80,9 @@ const AI_VAN: Partial<Record<keyof Form, AiVeld>> = {
   totaal: 'totaal',
   btwBedrag: 'btwBedrag',
   btwTarief: 'btwTarief',
-  factuurnummer: 'factuurnummer'
+  factuurnummer: 'factuurnummer',
+  categorie: 'categorie',
+  betaaldVia: 'betaaldVia'
 };
 
 const GEGEVENS_OPEN = 'sl-bonnetjes-gegevens';
@@ -101,11 +115,15 @@ export function UitgavePaneel({
   const [bestanden, setBestanden] = useState<UitgaveBestand[]>(uitgave.bestanden);
   const [actiefBestand, setActiefBestand] = useState(0);
   const [aiMelding, setAiMelding] = useState(uitgave.aiStatus === 'mislukt' ? uitgave.aiMelding : '');
-  const [bezig, setBezig] = useState<'' | 'opslaan' | 'uitlezen' | 'bestand' | 'verwijderen'>('');
+  const [bezig, setBezig] = useState<'' | 'opslaan' | 'boeken' | 'uitlezen' | 'bestand' | 'verwijderen'>('');
+  const [status, setStatus] = useState(uitgave.status);
+  /** Telt mee om BonBetaling opnieuw te laten laden (na boeken of opslaan). */
+  const [versie, setVersie] = useState(0);
   const [fout, setFout] = useState('');
   const [zeker, setZeker] = useState(false);
   const [weg, setWeg] = useState<string | null>(null);
-  const [gegevensOpen, setGegevensOpen] = useState(false);
+  // Nog niet geboekt: de gegevens staan meteen open (het paneel is dan het boekingsformulier).
+  const [gegevensOpen, setGegevensOpen] = useState(uitgave.status === 'concept');
   const btwAuto = useRef(false);
   const veldenRef = useRef<HTMLFieldSetElement>(null);
   const autoOpen = useRef(false);
@@ -248,6 +266,8 @@ export function UitgavePaneel({
       btwBedrag: btw,
       btwTarief: f.btwTarief || null,
       factuurnummer: f.factuurnummer,
+      categorie: f.categorie || null,
+      betaaldVia: f.betaaldVia || null,
       klantId: klant?.id ?? null,
       notitie: f.notitie,
       aiVelden: [...ai],
@@ -266,6 +286,51 @@ export function UitgavePaneel({
       onOpgeslagen(u);
     } catch (e) {
       setFout(e instanceof Error ? e.message : 'Opslaan mislukt.');
+    } finally {
+      setBezig('');
+    }
+  }
+
+  /** Boeken: opslaan met status "verwerkt"; het paneel blijft open voor de bankkoppeling. */
+  async function boeken() {
+    setFout('');
+    if (ontbrekend.length) {
+      setGegevensOpen(true);
+      setFout(ontbreektMelding(ontbrekend, false));
+      return;
+    }
+    const b = invoer();
+    if (!b) return;
+    setBezig('boeken');
+    try {
+      const { uitgave: u } = await uitgavenApi.wijzig(uitgave.id, { ...b, status: 'verwerkt' });
+      const n = naarForm(u);
+      setBegin(n);
+      setF(n);
+      setOnzeker(new Set(u.aiOnzeker));
+      setStatus(u.status);
+      setVersie((v) => v + 1);
+      onBijgewerkt({ ...u, aiStatus: uitgave.aiStatus });
+      toast('Geboekt');
+    } catch (e) {
+      setFout(e instanceof Error ? e.message : 'Boeken mislukt.');
+    } finally {
+      setBezig('');
+    }
+  }
+
+  /** Terug naar concept: telt dan niet meer mee in de boekhouding. */
+  async function terugNaarConcept() {
+    setFout('');
+    setBezig('boeken');
+    try {
+      const { uitgave: u } = await uitgavenApi.wijzig(uitgave.id, { status: 'concept' });
+      setStatus(u.status);
+      setVersie((v) => v + 1);
+      onBijgewerkt({ ...u, aiStatus: uitgave.aiStatus });
+      toast('Weer concept');
+    } catch (e) {
+      setFout(e instanceof Error ? e.message : 'Wijzigen mislukt.');
     } finally {
       setBezig('');
     }
@@ -415,18 +480,21 @@ export function UitgavePaneel({
           className="ag-paneel-form"
           onSubmit={(e) => {
             e.preventDefault();
-            void opslaan();
+            void (status === 'concept' ? boeken() : opslaan());
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              void opslaan();
+              void (status === 'concept' ? boeken() : opslaan());
             }
           }}
         >
           <header className="ag-paneel-kop">
             <div className="ug-paneel-kop">
-              <p className="db-label">{soortLabel(f.soort || uitgave.soort) || 'Upload'}</p>
+              <p className="db-label">
+                {soortLabel(f.soort || uitgave.soort) || 'Upload'}
+                <span className={`ug-badge ${status === 'verwerkt' ? 'is-geboekt' : 'is-boeken'}`}>{status === 'verwerkt' ? 'Geboekt' : 'Nog niet geboekt'}</span>
+              </p>
               <h2 id="ug-paneel-titel" className="ug-paneel-titel">
                 {uploadNaam({ leverancier: f.leverancier.trim(), bestanden })}
               </h2>
@@ -579,7 +647,11 @@ export function UitgavePaneel({
                     waarde={f.leverancier}
                     leveranciers={leveranciers}
                     onChange={(v) => zet('leverancier', v)}
-                    onKies={() => {}}
+                    onKies={(l) => {
+                      // Bekende leverancier: categorie en betaalwijze van de vorige keer (alleen als leeg).
+                      if (!f.categorie && l.categorie) zet('categorie', l.categorie);
+                      if (!f.betaaldVia && l.betaaldVia) zet('betaaldVia', l.betaaldVia);
+                    }}
                     className="ag-veld"
                     beschrijving={hintId('leverancier')}
                     verplicht
@@ -694,6 +766,31 @@ export function UitgavePaneel({
                   </div>
                 </div>
 
+                <div className="ag-velden-2">
+                  <label className={`ag-label${isAi('categorie')}`} title={ai.has('categorie') ? aiTitel : undefined}>
+                    Categorie
+                    <select className="ag-veld" value={f.categorie} onChange={(e) => zet('categorie', e.target.value)}>
+                      <option value="">—</option>
+                      {CATEGORIEEN.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={`ag-label${isAi('betaaldVia')}`} title={ai.has('betaaldVia') ? aiTitel : undefined}>
+                    Betaald met
+                    <select className="ag-veld" value={f.betaaldVia} onChange={(e) => zet('betaaldVia', e.target.value)}>
+                      <option value="">—</option>
+                      {BETAALWIJZEN.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
                 <div className="ag-label">
                   Klant (optioneel)
                   <KlantKiezer waarde={klant} onChange={setKlant} />
@@ -710,6 +807,8 @@ export function UitgavePaneel({
                 )}
               </fieldset>
             </details>
+
+            {status === 'verwerkt' && <BonBetaling uitgaveId={uitgave.id} versie={versie} />}
 
             {fout && (
               <p className="ag-fout" role="alert">
@@ -735,12 +834,33 @@ export function UitgavePaneel({
                   Verwijderen
                 </button>
                 <span className="ag-paneel-acties">
-                  <button type="button" className="db-knop" onClick={vraagSluiten}>
-                    Sluiten
-                  </button>
-                  <button type="submit" className="db-knop db-knop-primair" disabled={!!bezig || uitlezen || !gewijzigd} title="⌘ Enter">
-                    {bezig === 'opslaan' ? 'Bezig…' : 'Opslaan'}
-                  </button>
+                  {status === 'concept' ? (
+                    <>
+                      <button type="button" className="db-knop" disabled={!!bezig || uitlezen || !gewijzigd} onClick={opslaan} title="Opslaan zonder te boeken">
+                        {bezig === 'opslaan' ? 'Bezig…' : 'Opslaan als concept'}
+                      </button>
+                      <button
+                        type="submit"
+                        className="db-knop db-knop-primair"
+                        disabled={!!bezig || uitlezen}
+                        title={ontbrekend.length ? ontbreektMelding(ontbrekend, false) : 'Boeken: telt mee in de boekhouding (⌘ Enter)'}
+                      >
+                        {bezig === 'boeken' ? 'Bezig…' : 'Boeken'}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="ag-link-knop" disabled={!!bezig} onClick={terugNaarConcept} title="Telt dan niet meer mee in de boekhouding">
+                        Terug naar concept
+                      </button>
+                      <button type="button" className="db-knop" onClick={vraagSluiten}>
+                        Sluiten
+                      </button>
+                      <button type="submit" className="db-knop db-knop-primair" disabled={!!bezig || uitlezen || !gewijzigd} title="⌘ Enter">
+                        {bezig === 'opslaan' ? 'Bezig…' : 'Opslaan'}
+                      </button>
+                    </>
+                  )}
                 </span>
               </>
             )}
