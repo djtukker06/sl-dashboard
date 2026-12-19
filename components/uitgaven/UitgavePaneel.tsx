@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@/components/agenda/Toast';
 import { KlantKiezer } from '@/components/agenda/KlantKiezer';
 import { bestandUrl, euro, uitgavenApi, UitgavenApiFout, uploadBonnetje } from '@/lib/uitgaven/client';
@@ -38,10 +38,13 @@ import { BonBetaling } from './BonBetaling';
 // "Controleer dit" met een knop "Klopt". De overige gegevens zijn optioneel. Door Claude
 // ingevulde velden krijgen een stip.
 //
-// Boeken: een nieuw bonnetje is een concept en telt nog niet mee in de boekhouding. Het paneel
-// is daarom meteen het boekingsformulier (gegevens open, ook categorie en betaalwijze) met
-// de knop "Boeken" (status verwerkt). Daarna blijft het paneel open en toont BonBetaling de
-// bankregel die erbij hoort (of de beste kandidaten om met één klik te koppelen).
+// Boeken of koppelen: een nieuw bonnetje is een concept en telt nog niet mee in de boekhouding.
+// Het paneel is daarom meteen het boekingsformulier (gegevens open, ook categorie en
+// betaalwijze). BonBetaling zoekt met de formulierwaarden of deze uitgave al als bankregel in de
+// boekhouding staat: dan "Koppelen" (boekt het bonnetje en koppelt het aan die regel, zodat de
+// kosten niet dubbel tellen); anders "Boeken" (status verwerkt). Zelf een bankregel kiezen kan
+// ook. Klik je "Boeken" terwijl er een passende bankregel is, dan vraagt het paneel eerst of je
+// echt los wilt boeken.
 
 type Form = {
   soort: string;
@@ -119,6 +122,9 @@ export function UitgavePaneel({
   const [status, setStatus] = useState(uitgave.status);
   /** Telt mee om BonBetaling opnieuw te laten laden (na boeken of opslaan). */
   const [versie, setVersie] = useState(0);
+  /** Aantal bankregels dat waarschijnlijk deze uitgave al is (BonBetaling). */
+  const [inBank, setInBank] = useState(0);
+  const [losBoeken, setLosBoeken] = useState(false);
   const [fout, setFout] = useState('');
   const [zeker, setZeker] = useState(false);
   const [weg, setWeg] = useState<string | null>(null);
@@ -291,16 +297,25 @@ export function UitgavePaneel({
     }
   }
 
-  /** Boeken: opslaan met status "verwerkt"; het paneel blijft open voor de bankkoppeling. */
-  async function boeken() {
+  /**
+   * Boeken: opslaan met status "verwerkt"; het paneel blijft open voor de bankkoppeling.
+   * Staat er een bankregel die deze uitgave lijkt te zijn, dan eerst bevestigen (anders dubbel).
+   * Geeft true als het gelukt is.
+   */
+  async function boeken(opties: { stil?: boolean; bevestigd?: boolean } = {}): Promise<boolean> {
     setFout('');
     if (ontbrekend.length) {
       setGegevensOpen(true);
       setFout(ontbreektMelding(ontbrekend, false));
-      return;
+      return false;
     }
+    if (!opties.stil && !opties.bevestigd && inBank > 0) {
+      setLosBoeken(true);
+      return false;
+    }
+    setLosBoeken(false);
     const b = invoer();
-    if (!b) return;
+    if (!b) return false;
     setBezig('boeken');
     try {
       const { uitgave: u } = await uitgavenApi.wijzig(uitgave.id, { ...b, status: 'verwerkt' });
@@ -311,11 +326,29 @@ export function UitgavePaneel({
       setStatus(u.status);
       setVersie((v) => v + 1);
       onBijgewerkt({ ...u, aiStatus: uitgave.aiStatus });
-      toast('Geboekt');
+      if (!opties.stil) toast('Geboekt');
+      return true;
     } catch (e) {
       setFout(e instanceof Error ? e.message : 'Boeken mislukt.');
+      return false;
     } finally {
       setBezig('');
+    }
+  }
+
+  /** Na "Koppelen" bij een concept: gelukt → melding; mislukt → het bonnetje weer op concept. */
+  async function naKoppelen(ok: boolean) {
+    if (ok) {
+      toast('Geboekt en gekoppeld aan de bankregel');
+      return;
+    }
+    try {
+      const { uitgave: u } = await uitgavenApi.wijzig(uitgave.id, { status: 'concept' });
+      setStatus(u.status);
+      setVersie((v) => v + 1);
+      onBijgewerkt({ ...u, aiStatus: uitgave.aiStatus });
+    } catch {
+      /* de foutmelding van het koppelen staat al in beeld */
     }
   }
 
@@ -436,6 +469,17 @@ export function UitgavePaneel({
   }
 
   const totaalGetal = leesBedrag(f.totaal);
+  // De formulierwaarden waarmee BonBetaling zoekt of deze uitgave al in de bank staat.
+  const zoekWaarden = useMemo(
+    () => ({
+      totaal: totaalGetal === null ? '' : totaalGetal.toFixed(2),
+      datum: f.datum,
+      leverancier: f.leverancier.trim(),
+      betaaldVia: f.betaaldVia,
+      factuurnummer: f.factuurnummer.trim()
+    }),
+    [totaalGetal, f.datum, f.leverancier, f.betaaldVia, f.factuurnummer]
+  );
   const btwGetal = leesBedrag(f.btwBedrag) ?? 0;
   const excl = totaalGetal === null ? null : opCenten(totaalGetal - btwGetal);
   const huidig = bestanden[Math.min(actiefBestand, bestanden.length - 1)];
@@ -808,7 +852,17 @@ export function UitgavePaneel({
               </fieldset>
             </details>
 
-            {status === 'verwerkt' && <BonBetaling uitgaveId={uitgave.id} versie={versie} />}
+            {!uitlezen && (
+              <BonBetaling
+                uitgaveId={uitgave.id}
+                versie={versie}
+                concept={status === 'concept'}
+                waarden={zoekWaarden}
+                voorKoppelen={() => boeken({ stil: true })}
+                naKoppelen={naKoppelen}
+                onSuggesties={setInBank}
+              />
+            )}
 
             {fout && (
               <p className="ag-fout" role="alert">
@@ -818,7 +872,17 @@ export function UitgavePaneel({
           </div>
 
           <footer className="ag-paneel-voet">
-            {zeker ? (
+            {losBoeken ? (
+              <span className="ag-zeker">
+                <span>Deze uitgave lijkt al in de bank te staan. Toch los boeken? Dan telt hij dubbel.</span>
+                <button type="button" className="db-knop" disabled={!!bezig} onClick={() => void boeken({ bevestigd: true })}>
+                  Toch boeken
+                </button>
+                <button type="button" className="db-knop db-knop-primair" onClick={() => setLosBoeken(false)}>
+                  Nee, koppelen
+                </button>
+              </span>
+            ) : zeker ? (
               <span className="ag-zeker">
                 <span>Bestand(en) definitief verwijderen?</span>
                 <button type="button" className="db-knop ag-knop-gevaar" disabled={!!bezig} onClick={verwijder}>

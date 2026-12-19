@@ -791,6 +791,12 @@ button.ug-kwartaal:hover { border-color: #4a4847; }
 .ug-betaling-sub { font-size: 12.5px; color: var(--sl-muted); }
 .ug-betaling-bedrag { font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
 .ug-betaling-noot { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--sl-muted); }
+.ug-betaling-item.is-suggestie { border-color: color-mix(in srgb, var(--sl-let-op, #d4b27a) 55%, var(--sl-line)); }
+.ug-betaling-let-op { margin: 0; padding: 8px 12px; border-radius: var(--sl-r); font-size: 12.5px; line-height: 1.5; color: var(--sl-text); background: color-mix(in srgb, var(--sl-let-op, #d4b27a) 14%, transparent); }
+.ug-betaling-zelf { justify-self: start; font-size: 13px; }
+.ug-betaling-kies { display: grid; gap: 8px; }
+.ug-betaling-kies-lijst { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; }
+.ug-betaling-sub .ug-badge { margin-left: 6px; }
 @media (max-width: 560px) {
   .ug-betaling-item { grid-template-columns: minmax(0, 1fr) auto; }
   .ug-betaling-item > :last-child { grid-column: 1 / -1; justify-self: start; }
