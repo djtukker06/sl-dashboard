@@ -76,6 +76,8 @@ export function LadenScherm({ dashboard }: { dashboard?: React.ReactNode }) {
           <InhoudSkelet klasse="kp kp-breed" />
         </>
       );
+    case 'planning':
+      return <PlanningLaden />;
     case 'scratchpad':
       return (
         <>
@@ -165,6 +167,19 @@ function AgendaLaden() {
         </div>
       </ModuleKop>
       <InhoudSkelet klasse="sl-laden-inhoud ag-laadscherm" />
+    </>
+  );
+}
+
+function PlanningLaden() {
+  const [nu] = useState(() => new Date());
+  return (
+    <>
+      <ModuleKop label={<span suppressHydrationWarning>{`Strokenplanning · week ${isoWeek(nu)}`}</span>} titel="Planning">
+        <KnopPlek>+ Project</KnopPlek>
+        <KnopPlek primair>+ Strook</KnopPlek>
+      </ModuleKop>
+      <InhoudSkelet klasse="sl-laden-inhoud pl-laadscherm" />
     </>
   );
 }

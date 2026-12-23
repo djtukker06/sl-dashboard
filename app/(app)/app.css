@@ -327,7 +327,7 @@
       → padding-inline: var(--sl-uitlijn), geen max-width;
    3. losse vlakken met een eigen rand (demo-banner, back-upmelding)
       → margin-inline: var(--sl-uitlijn).
-   Uitzondering: de werkpagina's mail, agenda en scratchpad vullen de volle breedte naast de
+   Uitzondering: de werkpagina's mail, agenda, planning en scratchpad vullen de volle breedte naast de
    rail (--sl-uitlijn = gutter), zodat kolommen, kalender en editor alle ruimte hebben.
    Smalle formulieren (account, beveiliging, gebruikers, boekhoud-instellingen, facturen-
    formulieren, setupmeldingen) houden binnen de kolom een smallere kolom (--sl-smal),
@@ -388,9 +388,9 @@
 }
 .sl-main .db-backup { margin-block: 24px 0; }
 .sl-main .db-backup + .db-grid { padding-top: 16px; }
-/* Werkpagina's mail, agenda en scratchpad (ook hun laad- en setupschermen): volle breedte
+/* Werkpagina's mail, agenda, planning en scratchpad (ook hun laad- en setupschermen): volle breedte
    naast de rail. De kop lijnt daar uit op de gutter, de werkblokken lopen tot de randen. */
-.sl-main:has(.ml-app, .ml-setup, .ag, .ag-laadscherm, .ag-setup, .sp, .sp-laadscherm, .sp-setup) {
+.sl-main:has(.ml-app, .ml-setup, .ag, .ag-laadscherm, .ag-setup, .sp, .sp-laadscherm, .sp-setup, .pl-app, .pl-laadscherm) {
   --sl-uitlijn: var(--sl-gutter);
 }
 

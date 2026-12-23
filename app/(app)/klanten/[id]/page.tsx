@@ -8,6 +8,7 @@ import { huidigJaarNL } from '@/lib/dashboard/facturen';
 import { isNietIngericht, klantPagina } from '@/lib/crm/repo';
 import { driveStatus } from '@/lib/drive/koppeling';
 import type { DriveStatus } from '@/lib/drive/types';
+import { planningVanProjecten } from '@/lib/planning/repo';
 import { CrmNietIngericht } from '@/components/crm/CrmKop';
 import { CrmProviders } from '@/components/crm/CrmProviders';
 import { KlantInhoud } from '@/components/crm/KlantInhoud';
@@ -44,10 +45,10 @@ export default async function KlantPage({ params }: { params: Promise<{ id: stri
     throw e;
   }
   if (!data) notFound();
-  const driveSt = await drive;
+  const [driveSt, planning] = await Promise.all([drive, planningVanProjecten(bronVan(lid), data.projecten.map((p) => p.id))]);
   return (
     <CrmProviders>
-      <KlantInhoud data={data} vandaag={vandaagNL()} drive={driveSt} />
+      <KlantInhoud data={data} vandaag={vandaagNL()} drive={driveSt} planning={planning} />
     </CrmProviders>
   );
 }

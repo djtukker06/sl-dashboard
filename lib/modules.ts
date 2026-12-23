@@ -59,6 +59,18 @@ export const MODULES: Module[] = [
     actief: true
   },
   {
+    // Strokenplanning: elk project een rij, periodes en mijlpalen over de weken, per project of
+    // per persoon. Tabellen public.planning_* (migratie 0053), API /api/planning. Staat ook op de
+    // project- en klantpagina en op het dashboard.
+    id: 'planning',
+    naam: 'Planning',
+    kort: 'Planning',
+    beschrijving: 'Strokenplanning van alle projecten: wie doet wat in welke week',
+    href: '/planning',
+    icoon: 'planning',
+    actief: true
+  },
+  {
     // Kladblok van het team (Notion-achtig): ideeën uitschrijven met titel, koppen, lijstjes
     // en afvinkpunten, eventueel gekoppeld aan een klant/lead of project. Gedeeld met het
     // team, of privé. Tabel public.notities (migratie 0031), API /api/notities. Mappen, tags en

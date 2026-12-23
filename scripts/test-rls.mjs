@@ -2206,8 +2206,91 @@ async function scenarioE() {
   await db.exec("delete from public.notitie_mappen; delete from public.notitie_tags");
   check((await db.query("select count(*)::int as n from public.notities where map_id is null")).rows[0].n === alleenN, "E: alle mappen en tags weg → alle notities er nog");
 
+  // 0053: strokenplanning. Alleen toevoegend, voor het hele team, opslaan is alles of niets, en een
+  // bestaande planning overzetten koppelt alleen aan een project als dat eenduidig is.
+  const CRM = "select (select md5(string_agg(p::text, '|' order by id)) from public.projects p) as p, (select md5(string_agg(c::text, '|' order by id)) from public.clients c) as c, (select md5(string_agg(t::text, '|' order by id)) from public.tasks t) as t";
+  const crmVoor = (await db.query(CRM)).rows[0];
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0053.sql"), "UITVOEREN_0053.sql"), "E: UITVOEREN_0053 (1e keer)");
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0053.sql"), "UITVOEREN_0053.sql (2x)"), "E: UITVOEREN_0053 (2e keer)");
+  check(JSON.stringify(crmVoor) === JSON.stringify((await db.query(CRM)).rows[0]), "E: 0053 verandert niets aan projecten, klanten en taken");
+  const klantId = async (naam, contact = null) => (await db.query("insert into public.clients (company_name, contact_name) values ($1, $2) returning id", [naam, contact])).rows[0].id;
+  const projId = async (naam, klant, status = "bezig") => (await db.query("insert into public.projects (naam, client_id, status) values ($1, $2, $3) returning id", [naam, klant, status])).rows[0].id;
+  const PK = { bloem: await klantId("Plan Bloem en Blad"), twee: await klantId("Plan Tweeling BV"), leeg: await klantId("Plan Zonder Project"), klaar: await klantId("Plan Oudklant"), contact: await klantId("Plan Holding", "Sanne Planner") };
+  const PP = { bloem: await projId("Website", PK.bloem), t1: await projId("Website", PK.twee), t2: await projId("Huisstijl", PK.twee), exact: await projId("Plan Garage-Café", null), contact: await projId("Webshop", PK.contact) };
+  await projId("Website", PK.klaar, "afgerond");
+  const strookje = { titel: "", van: "2027-01-04", tot: "2027-01-17", voorlopig: true, notitie: "Wachten" };
+  const importeer = JSON.stringify([
+    ["Plan Bloem & Blad", 2], ["PLAN garage café", 1], ["Plan Tweeling", 1], ["Plan Zonder Project", 1], ["Plan Oudklant", 1], ["Sanne Planner", 1], ["Volslagen Onbekend", 1]
+  ].map(([naam, n], i) => ({ naam, kleur: "blauw", positie: i + 1, stroken: Array(n).fill(strookje) })));
+  const impMag = await als(db, "daniel", "select public.planning_importeren('[]')");
+  check(!impMag.ok && impMag.code === "42501", "E: planning importeren kan niet via de API", uitleg(impMag));
+  check((await db.query("select public.planning_importeren($1) as n", [importeer])).rows[0].n === 8, "E: planning importeren: alle stroken over");
+  check((await db.query("select public.planning_importeren($1) as n", [importeer])).rows[0].n === 0, "E: planning nog eens importeren doet niets");
+  const PR = Object.fromEntries((await db.query("select * from public.planning_rijen")).rows.map((r) => [r.naam, r]));
+  const isGek = (naam, project, klant) => check(PR[naam]?.project_id === project && PR[naam]?.client_id === klant, `E: planning importeren: ${naam}`, JSON.stringify(PR[naam]));
+  isGek("Plan Bloem & Blad", PP.bloem, PK.bloem); // klantnaam, "&" = "en", één lopend project
+  isGek("PLAN garage café", PP.exact, null); // projectnaam, zonder leestekens
+  isGek("Plan Tweeling", null, PK.twee); // twee lopende projecten: niet gokken
+  isGek("Plan Zonder Project", null, PK.leeg);
+  isGek("Plan Oudklant", null, PK.klaar); // alleen een afgerond project: niet koppelen
+  isGek("Sanne Planner", PP.contact, PK.contact); // contactpersoon
+  isGek("Volslagen Onbekend", null, null);
+  check((await db.query("select count(*)::int as n from public.planning_stroken where voorlopig and van = '2027-01-04' and tot = '2027-01-17' and notitie = 'Wachten'")).rows[0].n === 8, "E: planning importeren: datums, voorlopig en notitie kloppen");
+
+  check((await db.query("select bool_and(eigen_naam) as n from public.planning_rijen")).rows[0].n === true, "E: planning importeren: de namen uit de oude planning blijven staan");
+
+  const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const rijNieuw = { id: uuid(1), project_id: PP.t1, client_id: PK.twee, naam: "Website", kleur: "groen", positie: 9 };
+  const stNieuw = (n, extra = {}) => ({ id: uuid(n), rij_id: uuid(1), soort: "strook", titel: "Bouw", van: "2027-02-01", tot: "2027-02-14", voorlopig: false, klaar: false, personen: [U.mark], notitie: "", ...extra });
+  const W = "select public.planning_wijzigen($1) as gemist";
+  for (const wie of ["anon", "indringer", "oudlid", "onbevestigd"]) {
+    for (const t of ["planning_rijen", "planning_stroken", "planning_dicht"]) {
+      const r = await als(db, wie, `select * from public.${t}`);
+      check(!r.ok || r.rows.length === 0, `E: ${wie} leest ${t} niet`, uitleg(r));
+    }
+    const m = await als(db, wie, W, [JSON.stringify({ rijen: { maak: [rijNieuw] } })]);
+    check(!m.ok, `E: ${wie} slaat niets op in de planning`, uitleg(m));
+  }
+  // Echt opslaan (zonder terugdraaien), als Mark.
+  const alsMark = async (body) => {
+    await db.exec("begin");
+    try {
+      await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: U.mark, role: "authenticated", aal: "aal1" })]);
+      await db.exec("set local role authenticated");
+      const r = await db.query(W, [JSON.stringify(body)]);
+      await db.exec("commit");
+      return { ok: true, gemist: r.rows[0].gemist };
+    } catch (e) {
+      await db.exec("rollback");
+      return { ok: false, code: e.code, msg: e.message };
+    }
+  };
+  const stand = async (n) => (await db.query("select rij_id, titel, van::text, tot::text, personen, created_by, updated_at > created_at as gewijzigd from public.planning_stroken where id = $1", [uuid(n)])).rows[0];
+  let pw = await alsMark({ rijen: { maak: [rijNieuw] }, stroken: { maak: [stNieuw(2), stNieuw(3, { van: "2027-02-15", tot: "2027-02-28" })] }, dicht: { maak: [{ id: uuid(4), van: "2027-07-26", tot: "2027-08-08", reden: "Bouwvak" }] } });
+  check(pw.ok && pw.gemist === 0 && (await stand(2)).created_by === U.mark && (await stand(2)).personen[0] === U.mark, "E: planning: rij, stroken en dichte weken in één keer", JSON.stringify(pw));
+  pw = await alsMark({ stroken: { maak: [stNieuw(2, { titel: "Overschreven?" })] } });
+  check(pw.ok && (await stand(2)).titel === "Bouw", "E: planning: opnieuw versturen overschrijft niets");
+  pw = await alsMark({ stroken: { wijzig: [{ id: uuid(2), tot: "2027-02-21" }, { id: uuid(3), van: "2027-02-22", tot: "2027-03-07" }, { id: uuid(99), titel: "weg" }] } });
+  check(pw.ok && pw.gemist === 1 && (await stand(2)).tot === "2027-02-21" && (await stand(2)).titel === "Bouw" && (await stand(3)).van === "2027-02-22", "E: planning: alleen de meegestuurde velden wijzigen, verwijderde gemeld", JSON.stringify(pw));
+  pw = await alsMark({ stroken: { wijzig: [{ id: uuid(2), titel: "Half" }, { id: uuid(3), tot: "2020-01-01" }] } });
+  check(!pw.ok && pw.code === "23514" && (await stand(2)).titel === "Bouw", "E: planning: één fout → niets opgeslagen", JSON.stringify(pw));
+  pw = await alsMark({ rijen: { maak: [{ ...rijNieuw, id: uuid(5) }] } });
+  check(!pw.ok && pw.code === "23505", "E: planning: een project staat er maar één keer in", JSON.stringify(pw));
+  const namens = await alsMetAal(db, "mark", "aal1", "insert into public.planning_dicht (van, tot, created_by) values ('2027-01-01', '2027-01-01', $1)", [U.daniel]);
+  check(!namens.ok, "E: planning: niet namens een ander maken", uitleg(namens));
+  pw = await alsMark({ rijen: { wijzig: [{ id: uuid(1), project_id: null }] } });
+  check(pw.ok && (await db.query("select project_id from public.planning_rijen where id = $1", [uuid(1)])).rows[0].project_id === null, "E: planning: loskoppelen kan");
+  pw = await alsMark({ rijen: { wijzig: [{ id: uuid(1), naam: "Eigen", eigen_naam: true }] } });
+  check(pw.ok && (await db.query("select naam from public.planning_rijen where id = $1 and eigen_naam", [uuid(1)])).rows[0]?.naam === "Eigen", "E: planning: eigen naam geven", JSON.stringify(pw));
+  await db.query("update public.planning_rijen set naam = 'Website' where id = $1", [uuid(1)]);
+  await db.query("update public.planning_rijen set project_id = $2 where id = $1", [uuid(1), PP.t1]);
+  await db.query("delete from public.projects where id = $1", [PP.t1]);
+  check((await db.query("select naam from public.planning_rijen where id = $1 and project_id is null", [uuid(1)])).rows[0]?.naam === "Website" && (await stand(2)) !== undefined, "E: project weg → de planning blijft staan, zonder project");
+  pw = await alsMark({ rijen: { weg: [uuid(1)] }, dicht: { weg: [uuid(4)] } });
+  check(pw.ok && (await stand(2)) === undefined && (await db.query("select count(*)::int as n from public.planning_dicht")).rows[0].n === 0, "E: planning: rij weg neemt zijn stroken mee");
+
   await db.close();
-  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign, delen: UITVOEREN_0028–0032, 0035, 0041, 0048–0049, 0051–0052): ok");
+  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign, delen, planning: UITVOEREN_0028–0032, 0035, 0041, 0048–0049, 0051–0053): ok");
 }
 
 await scenarioA();

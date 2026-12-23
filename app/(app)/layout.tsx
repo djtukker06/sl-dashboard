@@ -29,6 +29,7 @@ import './taken.css';
 import './klanten.css';
 import './bestanden.css';
 import './notities.css';
+import './planning.css';
 import './social.css';
 import './documenten.css';
 import './delen.css';

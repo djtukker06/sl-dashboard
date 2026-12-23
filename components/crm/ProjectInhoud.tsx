@@ -2,15 +2,32 @@ import Link from 'next/link';
 import type { Project, Taak } from '@/lib/agenda/types';
 import type { DriveStatus } from '@/lib/drive/types';
 import { BestandenBlok } from '@/components/bestanden/BestandenBlok';
+import type { Rij, Strook } from '@/lib/planning/kern';
 import { NotitiesBlok } from '@/components/notities/NotitiesBlok';
+import { PlanningBlok } from '@/components/planning/PlanningBlok';
 import { ModuleKop } from '@/components/shell/ModuleKop';
 import { ProjectKop, ProjectTitel } from './ProjectKop';
 import { ProjectNotitie } from './ProjectNotitie';
 import { StatusStappen } from './StatusStappen';
 import { TakenBlok } from './TakenBlok';
 
-/** De projectpagina zelf (zonder data ophalen): kop, status en gegevens, taken, notities, Scratchpad, bestanden. */
-export function ProjectInhoud({ project, taken, vandaag, drive, nu }: { project: Project; taken: Taak[]; vandaag: string; drive: DriveStatus | null; nu: string }) {
+/** De projectpagina zelf (zonder data ophalen): kop, status en gegevens, planning, taken, notities, Scratchpad, bestanden. */
+export function ProjectInhoud({
+  project,
+  taken,
+  vandaag,
+  drive,
+  planning,
+  nu
+}: {
+  project: Project;
+  taken: Taak[];
+  vandaag: string;
+  drive: DriveStatus | null;
+  /** Rij en stroken van dit project; null = migratie 0053 is er nog niet. */
+  planning: { rijen: Rij[]; stroken: Strook[] } | null;
+  nu: string;
+}) {
   return (
     <>
       <ModuleKop
@@ -41,6 +58,7 @@ export function ProjectInhoud({ project, taken, vandaag, drive, nu }: { project:
           </div>
         </section>
         <div className="kp-hoofd">
+          {planning && <PlanningBlok planning={planning} projecten={[project]} vandaag={vandaag} />}
           <section className="db-kaart" aria-labelledby="kp-taken">
             <header className="db-kaart-kop">
               <h2 id="kp-taken" className="db-label">

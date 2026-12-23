@@ -2,7 +2,7 @@
 // dashboard. Elke waarde is de
 // binnenkant van een <svg viewBox="0 0 24 24">.
 
-export type IcoonNaam = 'dashboard' | 'mail' | 'agenda' | 'factuur' | 'uitgaven' | 'social' | 'klanten' | 'bestanden' | 'scratchpad' | 'ondertekenen' | 'delen' | 'map' | 'pijl';
+export type IcoonNaam = 'dashboard' | 'mail' | 'agenda' | 'factuur' | 'uitgaven' | 'social' | 'klanten' | 'bestanden' | 'scratchpad' | 'ondertekenen' | 'delen' | 'planning' | 'map' | 'pijl';
 
 export const ICONEN: Record<IcoonNaam, string> = {
   dashboard:
@@ -36,6 +36,10 @@ export const ICONEN: Record<IcoonNaam, string> = {
     '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>' +
     '<path d="M8 17.2c1-2.6 2.1-4.2 2.9-3.9 1 .4-.9 3.7.2 3.9.9.1 1.3-1.6 2.1-1.5.7.1.4 1.4 1.1 1.5h1.7"/>',
   delen: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15v2"/>',
+  // Stroken onder elkaar, elk verderop in de tijd (Planning).
+  planning:
+    '<rect x="3" y="4.5" width="10" height="4" rx="1.2"/><rect x="7.5" y="10" width="10" height="4" rx="1.2"/>' +
+    '<rect x="13" y="15.5" width="8" height="4" rx="1.2"/>',
   map: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   pijl: '<path d="M5 12h14M13 6l6 6-6 6"/>'
 };
