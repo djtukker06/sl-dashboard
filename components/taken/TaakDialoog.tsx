@@ -17,6 +17,9 @@ import { VoorWieKiezer } from './VoorWieKiezer';
 
 /** Voorinvulling voor een nieuwe taak (vanuit de agenda, een project of een klant). */
 export interface TaakStandaard {
+  titel?: string;
+  /** Omschrijving, bv. een verwijzing naar de notitie waar de taak uit komt. */
+  notitie?: string;
   datum?: string | null;
   tijd?: string | null;
   voorWie?: string[];
@@ -258,9 +261,9 @@ function TaakFormulier({
   const mag = !taak || magTaakWijzigen(taak, mijnId, overgang);
 
   // ---------- velden ----------
-  const [titel, setTitel] = useState(start?.titel ?? '');
-  const [notitie, setNotitie] = useState(start?.notitie ?? '');
-  const [toonNotitie, setToonNotitie] = useState(!!start?.notitie);
+  const [titel, setTitel] = useState(start?.titel ?? standaard?.titel ?? '');
+  const [notitie, setNotitie] = useState(start?.notitie ?? standaard?.notitie ?? '');
+  const [toonNotitie, setToonNotitie] = useState(!!(start?.notitie ?? standaard?.notitie));
   const [voorWie, setVoorWie] = useState<string[]>(() =>
     start ? (start.toegewezen.length ? start.toegewezen : []) : standaard?.voorWie?.length ? standaard.voorWie : [mijnId]
   );

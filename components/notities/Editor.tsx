@@ -9,16 +9,21 @@ import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Image from '@tiptap/extension-image';
-import { veiligeLink, type TiptapKnoop } from '@/lib/notities/kern';
+import { KLEUR_LABEL, KLEUREN, pastBijZoek, veiligeLink, weergaveTitel, type NotitieSamenvatting, type TiptapKnoop } from '@/lib/notities/kern';
 import { uploadBijlage } from '@/lib/notities/client';
 import { useToast } from '@/components/agenda/Toast';
+import { Icoon } from './Bouwstenen';
 import { BijlageKnoop } from './BijlageKnoop';
+import { DocIcoon } from './DocIcoon';
+import { EIGEN_BLOKKEN } from './Knopen';
+import { useScratchpad } from './ScratchpadContext';
 
 // De tekst van een notitie: Tiptap (ProseMirror) met koppen, lijsten, afvinklijstjes, citaat,
 // code en scheidingslijn. Markdown-sneltoetsen ("# ", "- ", "1. ", "[ ] ", "> ", "```", "---")
 // komen uit de starter-kit. Daarbij:
 //   - een "/"-menu om een blok te kiezen (pijltjes + Enter, of verder typen om te filteren);
-//   - een opmaakbalk bij een selectie (vet, cursief, onderstreept, doorhalen, code, link, kop).
+//   - "[[" om naar een andere notitie te verwijzen (typen zoekt; ook via "/notitie");
+//   - een opmaakbalk bij een selectie (vet, cursief, …, kleur, link, kop, en er een taak van maken).
 // De inhoud is altijd Tiptap-JSON en wordt alleen door Tiptap getoond (geen losse HTML), dus
 // geen ruimte voor ingevoegde scripts; links kunnen alleen http(s), mailto, tel of een eigen pad zijn.
 //
@@ -32,7 +37,7 @@ type Blok = {
   hint: string;
   /** Extra zoekwoorden (Nederlands en Engels). */
   woorden: string;
-  icoon: string;
+  icoon: React.ReactNode;
   doe: (e: Editor) => void;
   /** Opent de bestandskiezer in plaats van een blok te maken. */
   bijlage?: 'foto' | 'bestand';
@@ -52,9 +57,57 @@ const BLOKKEN: Blok[] = [
   { id: 'opsomming', label: 'Opsomming', hint: 'Lijst met bolletjes  ·  -', woorden: 'opsomming lijst bullet bolletjes', icoon: '•', doe: (e) => e.chain().focus().toggleBulletList().run() },
   { id: 'genummerd', label: 'Genummerde lijst', hint: '1, 2, 3  ·  1.', woorden: 'genummerd nummer lijst ordered nummering', icoon: '1.', doe: (e) => e.chain().focus().toggleOrderedList().run() },
   { id: 'citaat', label: 'Citaat', hint: 'Uitgelicht citaat  ·  >', woorden: 'citaat quote blockquote', icoon: '“', doe: (e) => e.chain().focus().toggleBlockquote().run() },
+  { id: 'uitgelicht', label: 'Uitgelicht', hint: 'Gekleurd blok met icoon', woorden: 'uitgelicht callout kader let op tip blok kleur', icoon: '💡', doe: (e) => e.chain().focus().wisselUitgelicht().run() },
+  { id: 'uitklap', label: 'Uitklapblok', hint: 'Kop met verborgen inhoud', woorden: 'uitklapblok toggle inklappen uitklappen details verbergen', icoon: '▸', doe: maakUitklap },
+  {
+    id: 'tabel',
+    label: 'Tabel',
+    hint: '3 bij 3, met kopregel',
+    woorden: 'tabel table rijen kolommen overzicht',
+    icoon: '⊞',
+    doe: (e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+  },
+  { id: 'notitie', label: 'Notitie', hint: 'Verwijs naar een notitie  ·  [[', woorden: 'notitie link pagina verwijzing page koppelen', icoon: '[[', doe: (e) => e.chain().focus().insertContent('[[').run() },
   { id: 'code', label: 'Code', hint: 'Codeblok  ·  ```', woorden: 'code codeblok snippet', icoon: '</>', doe: (e) => e.chain().focus().toggleCodeBlock().run() },
   { id: 'lijn', label: 'Scheidingslijn', hint: 'Horizontale lijn  ·  ---', woorden: 'scheidingslijn lijn divider streep hr', icoon: '—', doe: (e) => e.chain().focus().setHorizontalRule().run() }
 ];
+
+/** Uitklapblok om de huidige regel; meteen open, zodat je er ook in kunt typen. */
+function maakUitklap(e: Editor) {
+  if (!e.chain().focus().setDetails().run()) return;
+  const { $from } = e.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.name !== 'details') continue;
+    const dom = e.view.nodeDOM($from.before(d));
+    if (dom instanceof HTMLElement && !dom.classList.contains('is-open')) dom.querySelector<HTMLButtonElement>(':scope > button')?.click();
+    return;
+  }
+}
+
+/** Notities om naar te verwijzen: treffers in de titel eerst, anders de laatst bewerkte. */
+function filterNotities(lijst: NotitieSamenvatting[], q: string, eigenId: string | undefined): Blok[] {
+  const t = q.trim().toLowerCase();
+  return lijst
+    .filter((n) => n.id !== eigenId && pastBijZoek(n, q))
+    .sort((a, b) => Number(b.titel.toLowerCase().includes(t)) - Number(a.titel.toLowerCase().includes(t)) || Date.parse(b.bewerktOp) - Date.parse(a.bewerktOp))
+    .slice(0, 8)
+    .map((n) => ({
+      id: n.id,
+      label: weergaveTitel(n),
+      hint: [n.map?.naam, n.klant?.naam].filter(Boolean).join(' · ') || 'Zonder map',
+      woorden: '',
+      icoon: n.emoji ?? <DocIcoon />,
+      doe: (e) =>
+        e
+          .chain()
+          .focus()
+          .insertContent([
+            { type: 'notitielink', attrs: { id: n.id, titel: n.titel } },
+            { type: 'text', text: ' ' }
+          ])
+          .run()
+    }));
+}
 
 function filterBlokken(q: string, metBijlagen: boolean): Blok[] {
   const alle = metBijlagen ? [...BLOKKEN, ...BIJLAGE_BLOKKEN] : BLOKKEN;
@@ -65,18 +118,19 @@ function filterBlokken(q: string, metBijlagen: boolean): Blok[] {
 
 type Upload = { id: number; naam: string };
 
-type Slash = { van: number; tot: number; query: string; x: number; y: number; boven: boolean; hoogte: number };
+type Slash = { soort: 'blok' | 'notitie'; van: number; tot: number; query: string; x: number; y: number; boven: boolean; hoogte: number };
 
-/** Staat de cursor direct na een "/" (aan het begin of na een spatie)? Dan het menu tonen. */
+/** Staat de cursor direct na een "/" (aan het begin of na een spatie) of na "[["? Dan het menu tonen. */
 function zoekSlash(editor: Editor, genegeerd: number | null): Slash | null {
   const { selection } = editor.state;
   if (!selection.empty || !editor.isFocused) return null;
   const $van = selection.$from;
   if ($van.parent.type.name === 'codeBlock') return null;
   const voor = $van.parent.textBetween(0, $van.parentOffset, undefined, '￼');
-  const m = /(?:^|\s)\/([\p{L}\p{N}]{0,24})$/u.exec(voor);
+  const link = /\[\[([^[\]]{0,40})$/u.exec(voor);
+  const m = link ?? /(?:^|\s)\/([\p{L}\p{N}]{0,24})$/u.exec(voor);
   if (!m) return null;
-  const van = selection.from - m[1].length - 1;
+  const van = selection.from - m[1].length - (link ? 2 : 1);
   if (van === genegeerd) return null;
   const c = editor.view.coordsAtPos(selection.from);
   // Op de telefoon neemt het toetsenbord een deel van het scherm in: reken met het zichtbare
@@ -88,6 +142,7 @@ function zoekSlash(editor: Editor, genegeerd: number | null): Slash | null {
   const boven = c.bottom + hoogte > zichtOnder - 8 && c.top - zichtBoven > hoogte;
   const breedte = Math.min(260, window.innerWidth - 16);
   return {
+    soort: link ? 'notitie' : 'blok',
     van,
     tot: selection.from,
     query: m[1],
@@ -104,6 +159,7 @@ export function NotitieEditor({
   bewerkbaar = true,
   onWijziging,
   onKlaar,
+  onTaak,
   autofocus = false
 }: {
   inhoud: TiptapKnoop;
@@ -114,9 +170,12 @@ export function NotitieEditor({
   onWijziging: () => void;
   /** De editor is klaar (of weg: null). */
   onKlaar?: (editor: Editor | null) => void;
+  /** Van de geselecteerde tekst een taak maken. */
+  onTaak?: (tekst: string) => void;
   autofocus?: boolean;
 }) {
   const toast = useToast();
+  const { lijst: notities } = useScratchpad();
   const [slash, setSlash] = useState<Slash | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const kiezer = useRef<HTMLInputElement>(null);
@@ -133,7 +192,7 @@ export function NotitieEditor({
     wijziging.current = onWijziging;
   }, [onWijziging]);
 
-  const lijst = slash ? filterBlokken(slash.query, metBijlagen) : [];
+  const lijst = !slash ? [] : slash.soort === 'notitie' ? filterNotities(notities, slash.query, notitieId) : filterBlokken(slash.query, metBijlagen);
   useEffect(() => {
     slashRef.current = { s: slash, actief, lijst };
   });
@@ -210,9 +269,13 @@ export function NotitieEditor({
         resize: { enabled: true, directions: ['left', 'right', 'bottom-left', 'bottom-right'], minWidth: 80, minHeight: 40, alwaysPreserveAspectRatio: true }
       }),
       BijlageKnoop,
+      ...EIGEN_BLOKKEN,
       Placeholder.configure({
-        placeholder: ({ node }) => (node.type.name === 'heading' ? 'Kop' : 'Schrijf iets, of typ “/” voor blokken…'),
-        includeChildren: false
+        placeholder: ({ node }) => {
+          if (node.type.name === 'heading') return 'Kop';
+          return node.type.name === 'detailsSummary' ? 'Kop van het uitklapblok' : 'Schrijf iets, of typ “/” voor blokken…';
+        },
+        includeChildren: true
       })
     ],
     content: inhoud,
@@ -303,7 +366,8 @@ export function NotitieEditor({
 
   return (
     <>
-      <OpmaakBalk editor={editor} />
+      <OpmaakBalk editor={editor} onTaak={onTaak} />
+      {bewerkbaar && <TabelBalk editor={editor} />}
       <EditorContent editor={editor} className="sp-editor" />
       {metBijlagen && (
         <input
@@ -350,10 +414,10 @@ export function NotitieEditor({
           onMouseDown={(e) => e.preventDefault()}
         >
           {lijst.length === 0 ? (
-            <p className="sp-slash-leeg">Geen blok “{slash.query}”</p>
+            <p className="sp-slash-leeg">{slash.soort === 'notitie' ? `Geen notitie “${slash.query}”` : `Geen blok “${slash.query}”`}</p>
           ) : (
             <>
-              <p className="sp-slash-kop">Blokken</p>
+              <p className="sp-slash-kop">{slash.soort === 'notitie' ? 'Verwijs naar een notitie' : 'Blokken'}</p>
               {lijst.map((b, i) => (
                 <button
                   key={b.id}
@@ -382,7 +446,10 @@ export function NotitieEditor({
 }
 
 /** De opmaakbalk boven een selectie (niet in een codeblok). */
-function OpmaakBalk({ editor }: { editor: Editor }) {
+function OpmaakBalk({ editor, onTaak }: { editor: Editor; onTaak?: (tekst: string) => void }) {
+  // De kleuren staan boven de balk; is daar geen plek (selectie bovenaan het scherm), dan eronder.
+  const [kleuren, setKleuren] = useState<false | 'boven' | 'onder'>(false);
+  const kleurKnop = useRef<HTMLSpanElement>(null);
   // Op een aanraakscherm staat het systeemmenu (kopiëren, plakken) al boven de selectie: de
   // balk komt daar eronder. Alleen in de browser gerenderd (de editor bestaat pas na laden).
   const [aanraak] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
@@ -396,7 +463,9 @@ function OpmaakBalk({ editor }: { editor: Editor }) {
       code: e.isActive('code'),
       link: e.isActive('link'),
       h1: e.isActive('heading', { level: 1 }),
-      h2: e.isActive('heading', { level: 2 })
+      h2: e.isActive('heading', { level: 2 }),
+      tekstkleur: (e.getAttributes('tekstkleur').kleur as string | undefined) ?? null,
+      markering: e.isActive('markering') ? ((e.getAttributes('markering').kleur as string | undefined) ?? null) : null
     })
   });
 
@@ -428,6 +497,7 @@ function OpmaakBalk({ editor }: { editor: Editor }) {
       editor={editor}
       className="sp-balk"
       options={{ placement: aanraak ? 'bottom' : 'top', offset: aanraak ? 14 : 8, flip: true, shift: { padding: 8 } }}
+      onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
       shouldShow={({ editor: e, state }) => !state.selection.empty && e.isEditable && !e.isActive('codeBlock') && !(state.selection instanceof NodeSelection)}
     >
       {knop('Kop 1', st.h1, () => editor.chain().focus().toggleHeading({ level: 1 }).run(), 'H1', 'is-tekst')}
@@ -448,6 +518,82 @@ function OpmaakBalk({ editor }: { editor: Editor }) {
           <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
         </svg>
       )}
+      {knop('Tekstkleur en markering', kleuren !== false || Boolean(st.tekstkleur || st.markering), () => setKleuren((k) => (k ? false : (kleurKnop.current?.getBoundingClientRect().top ?? 999) < 260 ? 'onder' : 'boven')), <span ref={kleurKnop} className="sp-balk-a" data-kleur={st.tekstkleur ?? undefined} data-markering={st.markering ?? undefined}>A</span>)}
+      {onTaak &&
+        knop(
+          'Taak maken van deze tekst',
+          false,
+          () => {
+            const { from, to } = editor.state.selection;
+            onTaak(editor.state.doc.textBetween(from, to, ' '));
+          },
+          <Icoon naam="taak" maat={15} dik={1.8} />
+        )}
+      {kleuren && (
+        <div className={`sp-balk-kleuren is-${kleuren}`}>
+          {(['tekstkleur', 'markering'] as const).map((mark) => (
+            <div key={mark}>
+              <p className="sp-slash-kop">{mark === 'tekstkleur' ? 'Tekst' : 'Markering'}</p>
+              <div className="sp-kleuren" role="group" aria-label={mark === 'tekstkleur' ? 'Tekstkleur' : 'Markering'}>
+                <button type="button" className="sp-kleur is-geen" aria-label="Geen kleur" title="Geen kleur" aria-pressed={!st[mark]} onClick={() => editor.chain().focus().zetKleur(mark, null).run()} />
+                {KLEUREN.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`sp-kleur${mark === 'markering' ? ' is-vlak' : ''}`}
+                    data-kleur={k}
+                    aria-label={KLEUR_LABEL[k]}
+                    title={KLEUR_LABEL[k]}
+                    aria-pressed={st[mark] === k}
+                    onClick={() => editor.chain().focus().zetKleur(mark, k).run()}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </BubbleMenu>
+  );
+}
+
+/** Knoppen boven een tabel zolang de cursor erin staat. */
+function TabelBalk({ editor }: { editor: Editor }) {
+  const tabel = () => {
+    const { $from } = editor.state.selection;
+    for (let d = $from.depth; d > 0; d--) {
+      if ($from.node(d).type.name !== 'table') continue;
+      const dom = editor.view.nodeDOM($from.before(d));
+      return dom instanceof HTMLElement ? (dom.querySelector('table') ?? dom) : null;
+    }
+    return null;
+  };
+  const knop = (label: string, tekst: string, doe: () => boolean) => (
+    <button type="button" className="sp-balk-knop is-tekst" title={label} aria-label={label} onClick={doe}>
+      {tekst}
+    </button>
+  );
+  const keten = () => editor.chain().focus();
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey="tabelBalk"
+      className="sp-balk"
+      options={{ placement: 'top-end', offset: 6, flip: true, shift: { padding: 8 } }}
+      getReferencedVirtualElement={() => {
+        const el = tabel();
+        return el ? { getBoundingClientRect: () => el.getBoundingClientRect() } : null;
+      }}
+      onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
+      shouldShow={({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('table')}
+    >
+      {knop('Rij toevoegen', '+ Rij', () => keten().addRowAfter().run())}
+      {knop('Kolom toevoegen', '+ Kolom', () => keten().addColumnAfter().run())}
+      <span className="sp-balk-streep" aria-hidden="true" />
+      {knop('Deze rij verwijderen', '− Rij', () => keten().deleteRow().run())}
+      {knop('Deze kolom verwijderen', '− Kolom', () => keten().deleteColumn().run())}
+      <span className="sp-balk-streep" aria-hidden="true" />
+      {knop('Tabel verwijderen', 'Wis tabel', () => keten().deleteTable().run())}
     </BubbleMenu>
   );
 }

@@ -61,11 +61,12 @@ export const MODULES: Module[] = [
   {
     // Kladblok van het team (Notion-achtig): ideeën uitschrijven met titel, koppen, lijstjes
     // en afvinkpunten, eventueel gekoppeld aan een klant/lead of project. Gedeeld met het
-    // team, of privé. Tabel public.notities (migratie 0031), API /api/notities.
+    // team, of privé. Tabel public.notities (migratie 0031), API /api/notities. Mappen, tags en
+    // kleuren: migratie 0052.
     id: 'scratchpad',
     naam: 'Scratchpad',
     kort: 'Scratchpad',
-    beschrijving: 'Brainstormen en ideeën uitschrijven, gekoppeld aan een klant of project',
+    beschrijving: 'Notities in mappen, met tags en kleuren, gekoppeld aan een klant of project',
     href: '/scratchpad',
     icoon: 'scratchpad',
     actief: true,

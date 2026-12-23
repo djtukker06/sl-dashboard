@@ -37,6 +37,48 @@ export const FILTER_LABEL: Record<NotitieFilter, string> = {
   prive: 'Privé'
 };
 
+// ---------- kleuren (migratie 0052) ----------
+// Vaste namen, geen losse kleurcodes: het thema (notities.css, [data-kleur]) bepaalt de tint.
+// Dezelfde namen als de check-constraints in de database.
+export const KLEUREN = ['grijs', 'bruin', 'oranje', 'geel', 'groen', 'blauw', 'paars', 'roze', 'rood'] as const;
+export type Kleur = (typeof KLEUREN)[number];
+export const KLEUR_LABEL: Record<Kleur, string> = {
+  grijs: 'Grijs',
+  bruin: 'Bruin',
+  oranje: 'Oranje',
+  geel: 'Geel',
+  groen: 'Groen',
+  blauw: 'Blauw',
+  paars: 'Paars',
+  roze: 'Roze',
+  rood: 'Rood'
+};
+export const isKleur = (v: unknown): v is Kleur => typeof v === 'string' && (KLEUREN as readonly string[]).includes(v);
+
+export interface NotitieTag {
+  id: string;
+  naam: string;
+  kleur: Kleur;
+}
+
+/** Een map; `ouderId` null = bovenaan. Gekoppeld aan een klant of project krijgen nieuwe notities die mee. */
+export interface NotitieMap {
+  id: string;
+  naam: string;
+  emoji: string | null;
+  kleur: Kleur | null;
+  ouderId: string | null;
+  positie: number;
+  klant: { id: string; naam: string; lead: boolean } | null;
+  project: { id: string; naam: string } | null;
+}
+
+/** Alle mappen en tags van het team; null zolang migratie 0052 niet is uitgevoerd. */
+export interface Organisatie {
+  mappen: NotitieMap[];
+  tags: NotitieTag[];
+}
+
 /** Een notitie in een lijst (zonder de volledige inhoud). */
 export interface NotitieSamenvatting {
   id: string;
@@ -48,6 +90,10 @@ export interface NotitieSamenvatting {
   project: { id: string; naam: string } | null;
   prive: boolean;
   vastgepind: boolean;
+  /** Map, kleur en tags (0052); zonder die migratie leeg. */
+  map: Pick<NotitieMap, 'id' | 'naam' | 'emoji' | 'kleur'> | null;
+  kleur: Kleur | null;
+  tags: NotitieTag[];
   gemaaktDoor: string | null;
   bewerktDoor: string | null;
   gemaaktOp: string;
@@ -68,6 +114,10 @@ export interface NotitieInvoer {
   projectId?: unknown;
   prive?: unknown;
   vastgepind?: unknown;
+  mapId?: unknown;
+  kleur?: unknown;
+  /** Alle tags van de notitie (id's); vervangt de huidige. */
+  tags?: unknown;
   /** false = een zacht verwijderde notitie terugzetten (ongedaan maken). */
   verwijderd?: unknown;
   /** bewerktOp zoals de client hem kent: is de notitie intussen door een ander gewijzigd,
@@ -86,6 +136,10 @@ export interface NotitieRij {
   prive?: boolean;
   vastgepind?: boolean;
   verwijderd_op?: string | null;
+  map_id?: string | null;
+  kleur?: Kleur | null;
+  /** Notities waar de tekst naar verwijst (bij elke wijziging van de inhoud opnieuw bepaald). */
+  links?: string[];
 }
 
 export const LEGE_INHOUD: TiptapKnoop = { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -217,8 +271,58 @@ const BLOK_ATTRS: Record<string, (a: Record<string, unknown>) => Record<string, 
           type: schoonType(a.type),
           grootte: Number.isFinite(Number(a.grootte)) && Number(a.grootte) >= 0 ? Math.round(Number(a.grootte)) : 0
         }
-      : undefined
+      : undefined,
+  // Uitgelicht blok, uitklapblok, tabel en een verwijzing naar een andere notitie.
+  uitgelicht: (a) => ({ kleur: isKleur(a.kleur) ? a.kleur : 'grijs', emoji: isEmoji(a.emoji) ? a.emoji : '💡' }),
+  // Open of dicht is per kijker en wordt niet bewaard: openklappen is geen bewerking.
+  details: () => undefined,
+  detailsSummary: () => undefined,
+  detailsContent: () => undefined,
+  table: () => undefined,
+  tableRow: () => undefined,
+  tableHeader: (a) => celAttrs(a),
+  tableCell: (a) => celAttrs(a),
+  notitielink: (a) => (isUuid(a.id) ? { id: a.id.toLowerCase(), titel: typeof a.titel === 'string' ? schoonTitel(a.titel) : '' } : undefined)
 };
+
+function celAttrs(a: Record<string, unknown>): Record<string, unknown> {
+  const span = (v: unknown) => Math.min(20, Math.max(1, Math.round(Number(v)) || 1));
+  const colspan = span(a.colspan);
+  const breed = Array.isArray(a.colwidth) && a.colwidth.length === colspan ? a.colwidth.map((b) => Math.round(Number(b))) : null;
+  return { colspan, rowspan: span(a.rowspan), colwidth: breed?.every((b) => b >= 20 && b <= 2000) ? breed : null };
+}
+
+/** Knopen die alleen in één bepaalde ouder bestaan. */
+const OUDER: Record<string, string> = {
+  detailsSummary: 'details',
+  detailsContent: 'details',
+  tableRow: 'table',
+  tableHeader: 'tableRow',
+  tableCell: 'tableRow'
+};
+/** Knopen waarin ten minste één blok moet staan (en geen losse tekst). */
+const BLOKVAK = new Set(['uitgelicht', 'detailsContent', 'tableHeader', 'tableCell']);
+const INLINE = new Set(['text', 'hardBreak', 'notitielink']);
+
+/** Maakt van de kinderen iets wat het schema van de editor toestaat; null = knoop weglaten. */
+function pasKinderen(type: string, kinderen: TiptapKnoop[]): TiptapKnoop[] | null {
+  if (BLOKVAK.has(type)) {
+    const blokken = kinderen.filter((k) => !INLINE.has(k.type));
+    return blokken.length ? blokken : [{ type: 'paragraph' }];
+  }
+  if (type === 'detailsSummary') return kinderen.filter((k) => k.type === 'text');
+  if (type === 'details') {
+    return [
+      kinderen.find((k) => k.type === 'detailsSummary') ?? { type: 'detailsSummary' },
+      kinderen.find((k) => k.type === 'detailsContent') ?? { type: 'detailsContent', content: [{ type: 'paragraph' }] }
+    ];
+  }
+  if (type === 'table' || type === 'tableRow') {
+    const goed = kinderen.filter((k) => OUDER[k.type] === type);
+    return goed.length ? goed : null;
+  }
+  return kinderen;
+}
 
 /** Breedte/hoogte van een verkleinde foto in pixels, of null. */
 function maat(v: unknown): number | null {
@@ -227,9 +331,11 @@ function maat(v: unknown): number | null {
 }
 
 /** Knopen zonder inhoud (atomen). */
-const ATOMEN = new Set(['horizontalRule', 'hardBreak', 'image', 'bijlage']);
+const ATOMEN = new Set(['horizontalRule', 'hardBreak', 'image', 'bijlage', 'notitielink']);
+/** Knopen die zonder geldige verwijzing wegvallen. */
+const MOET_ATTRS = new Set(['image', 'bijlage', 'notitielink']);
 
-const MARKS = new Set(['bold', 'italic', 'strike', 'code', 'underline', 'link']);
+const MARKS = new Set(['bold', 'italic', 'strike', 'code', 'underline', 'link', 'tekstkleur', 'markering']);
 
 /** Veilige link: http(s), mailto, tel of een eigen pad ("/klanten/…", niet "//host"). */
 export function veiligeLink(href: unknown): string | null {
@@ -254,6 +360,9 @@ function schoonMarks(marks: unknown): TiptapKnoop['marks'] | undefined {
       const href = veiligeLink((m as { attrs?: Record<string, unknown> }).attrs?.href);
       if (!href) continue;
       uit.push({ type, attrs: { href, target: '_blank', rel: 'noopener noreferrer nofollow' } });
+    } else if (type === 'tekstkleur' || type === 'markering') {
+      const kleur = (m as { attrs?: Record<string, unknown> }).attrs?.kleur;
+      if (isKleur(kleur)) uit.push({ type, attrs: { kleur } });
     } else {
       uit.push({ type });
     }
@@ -261,12 +370,13 @@ function schoonMarks(marks: unknown): TiptapKnoop['marks'] | undefined {
   return uit.length ? uit : undefined;
 }
 
-function schoonKnoop(k: unknown, diepte: number, teller: { n: number }): TiptapKnoop | null {
+function schoonKnoop(k: unknown, diepte: number, teller: { n: number }, ouder = 'doc'): TiptapKnoop | null {
   if (!k || typeof k !== 'object' || Array.isArray(k)) return null;
   if (diepte > MAX_DIEPTE || ++teller.n > MAX_KNOPEN) return null;
   const ruw = k as Record<string, unknown>;
   const type = ruw.type;
   if (typeof type !== 'string' || !Object.hasOwn(BLOK_ATTRS, type) || type === 'doc') return null;
+  if (Object.hasOwn(OUDER, type) && OUDER[type] !== ouder) return null;
 
   if (type === 'text') {
     if (typeof ruw.text !== 'string' || ruw.text.length === 0) return null;
@@ -279,9 +389,14 @@ function schoonKnoop(k: unknown, diepte: number, teller: { n: number }): TiptapK
   const uit: TiptapKnoop = { type };
   const attrs = BLOK_ATTRS[type](ruw.attrs && typeof ruw.attrs === 'object' ? (ruw.attrs as Record<string, unknown>) : {});
   if (attrs) uit.attrs = attrs;
-  else if (type === 'image' || type === 'bijlage') return null;
-  if (Array.isArray(ruw.content) && !ATOMEN.has(type)) {
-    const kinderen = ruw.content.map((c) => schoonKnoop(c, diepte + 1, teller)).filter((c): c is TiptapKnoop => c !== null);
+  else if (MOET_ATTRS.has(type)) return null;
+  if (!ATOMEN.has(type)) {
+    const ruweKinderen = Array.isArray(ruw.content) ? ruw.content : [];
+    const kinderen = pasKinderen(
+      type,
+      ruweKinderen.map((c) => schoonKnoop(c, diepte + 1, teller, type)).filter((c): c is TiptapKnoop => c !== null)
+    );
+    if (!kinderen) return null;
     if (kinderen.length) uit.content = kinderen;
   }
   // Een lijst(item) zonder inhoud is ongeldig in het schema: weglaten.
@@ -294,7 +409,7 @@ export function schoonInhoud(doc: unknown): TiptapKnoop | null {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || (doc as { type?: unknown }).type !== 'doc') return null;
   const teller = { n: 0 };
   const ruw = (doc as { content?: unknown }).content;
-  const content = Array.isArray(ruw) ? ruw.map((c) => schoonKnoop(c, 1, teller)).filter((c): c is TiptapKnoop => c !== null && c.type !== 'text') : [];
+  const content = Array.isArray(ruw) ? ruw.map((c) => schoonKnoop(c, 1, teller)).filter((c): c is TiptapKnoop => c !== null && !INLINE.has(c.type)) : [];
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] };
 }
 
@@ -323,7 +438,18 @@ export function zelfdeInhoud(a: unknown, b: unknown): boolean {
 // ---------------------------------------------------------------------------------
 // Platte tekst (zoeken, fragmenten)
 // ---------------------------------------------------------------------------------
-const INLINE = new Set(['text', 'hardBreak']);
+
+/** De notities waar een document naar verwijst (elk één keer, max. 200). */
+export function notitieLinks(doc: TiptapKnoop | null | undefined): string[] {
+  const uit = new Set<string>();
+  const loop = (k: TiptapKnoop, diepte: number) => {
+    if (diepte > MAX_DIEPTE || uit.size >= 200) return;
+    if (k.type === 'notitielink' && isUuid(k.attrs?.id)) uit.add(k.attrs.id.toLowerCase());
+    for (const c of k.content ?? []) loop(c, diepte + 1);
+  };
+  if (doc) loop(doc, 0);
+  return [...uit];
+}
 
 /** Platte tekst van een document: elk blok op een eigen regel, afvinkpunten als "[x] ". */
 export function platteTekst(doc: TiptapKnoop | null | undefined): string {
@@ -333,6 +459,10 @@ export function platteTekst(doc: TiptapKnoop | null | undefined): string {
     if (diepte > MAX_DIEPTE) return;
     if (k.type === 'text') {
       huidig += k.text ?? '';
+      return;
+    }
+    if (k.type === 'notitielink') {
+      huidig += String(k.attrs?.titel ?? '');
       return;
     }
     if (k.type === 'hardBreak') {
@@ -426,14 +556,16 @@ export function parseNotitie(b: NotitieInvoer, nieuw: boolean): Resultaat<Notiti
     if (jsonBytes(doc) > INHOUD_MAX_BYTES) return { ok: false, fout: 'Deze notitie is te groot (max. ±1 MB). Splits hem in twee.' };
     rij.inhoud = doc;
     rij.inhoud_tekst = platteTekst(doc);
+    rij.links = notitieLinks(doc);
   }
   for (const [veld, kolom] of [
     ['klantId', 'client_id'],
-    ['projectId', 'project_id']
+    ['projectId', 'project_id'],
+    ['mapId', 'map_id']
   ] as const) {
     const v = b[veld];
     if (v === undefined) continue;
-    if (v !== null && v !== '' && !isUuid(v)) return { ok: false, fout: veld === 'klantId' ? 'Ongeldige klant.' : 'Ongeldig project.' };
+    if (v !== null && v !== '' && !isUuid(v)) return { ok: false, fout: veld === 'klantId' ? 'Ongeldige klant.' : veld === 'mapId' ? 'Ongeldige map.' : 'Ongeldig project.' };
     rij[kolom] = v ? (v as string) : null;
   }
   for (const veld of ['prive', 'vastgepind'] as const) {
@@ -442,12 +574,127 @@ export function parseNotitie(b: NotitieInvoer, nieuw: boolean): Resultaat<Notiti
     if (typeof v !== 'boolean') return { ok: false, fout: 'Ongeldige invoer.' };
     rij[veld] = v;
   }
+  if (b.kleur !== undefined) {
+    if (b.kleur !== null && !isKleur(b.kleur)) return { ok: false, fout: 'Onbekende kleur.' };
+    rij.kleur = b.kleur;
+  }
   if (b.verwijderd !== undefined) {
     if (nieuw || b.verwijderd !== false) return { ok: false, fout: 'Verwijderen gaat via DELETE.' };
     rij.verwijderd_op = null;
   }
-  if (!nieuw && Object.keys(rij).length === 0) return { ok: false, fout: 'Niets te wijzigen.' };
+  if (!nieuw && b.tags === undefined && Object.keys(rij).length === 0) return { ok: false, fout: 'Niets te wijzigen.' };
   return { ok: true, waarde: rij };
+}
+
+/** Velden waarmee je alleen ordent: ze tellen niet als bewerken (en botsen dus nooit). */
+export const ORDE_VELDEN = ['map_id', 'kleur', 'vastgepind'] as const satisfies readonly (keyof NotitieRij)[];
+
+export const MAX_TAGS = 30;
+/** Rij van id's (uniek), bv. de tags van een notitie of de notities van een actie. */
+export function parseIds(v: unknown, max: number, wat: string): Resultaat<string[]> {
+  if (!Array.isArray(v) || !v.every(isUuid)) return { ok: false, fout: `Ongeldige ${wat}.` };
+  const ids = [...new Set(v.map((x: string) => x.toLowerCase()))];
+  return ids.length <= max ? { ok: true, waarde: ids } : { ok: false, fout: `Te veel ${wat} (max. ${max}).` };
+}
+
+// ---------- mappen en tags ----------
+export const MAP_NAAM_MAX = 80;
+export const TAG_NAAM_MAX = 40;
+
+function schoneNaam(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return t.length >= 1 && t.length <= max ? t : null;
+}
+
+export interface MapRij {
+  naam?: string;
+  emoji?: string | null;
+  kleur?: Kleur | null;
+  ouder_id?: string | null;
+  positie?: number;
+  client_id?: string | null;
+  project_id?: string | null;
+}
+
+/** Body van POST (nieuw) of PATCH /api/notities/mappen. */
+export function parseMap(b: Record<string, unknown>, nieuw: boolean): Resultaat<MapRij> {
+  const rij: MapRij = {};
+  if (b.naam !== undefined || nieuw) {
+    const naam = schoneNaam(b.naam, MAP_NAAM_MAX);
+    if (!naam) return { ok: false, fout: `Geef de map een naam (max. ${MAP_NAAM_MAX} tekens).` };
+    rij.naam = naam;
+  }
+  if (b.emoji !== undefined) {
+    if (b.emoji !== null && !isEmoji(b.emoji)) return { ok: false, fout: 'Kies één emoji als icoon.' };
+    rij.emoji = b.emoji;
+  }
+  if (b.kleur !== undefined) {
+    if (b.kleur !== null && !isKleur(b.kleur)) return { ok: false, fout: 'Onbekende kleur.' };
+    rij.kleur = b.kleur;
+  }
+  for (const [veld, kolom] of [
+    ['ouderId', 'ouder_id'],
+    ['klantId', 'client_id'],
+    ['projectId', 'project_id']
+  ] as const) {
+    const v = b[veld];
+    if (v === undefined) continue;
+    if (v !== null && !isUuid(v)) return { ok: false, fout: 'Ongeldige invoer.' };
+    rij[kolom] = v;
+  }
+  if (b.positie !== undefined) {
+    if (typeof b.positie !== 'number' || !Number.isFinite(b.positie) || Math.abs(b.positie) > 1e9) return { ok: false, fout: 'Ongeldige volgorde.' };
+    rij.positie = b.positie;
+  }
+  return Object.keys(rij).length ? { ok: true, waarde: rij } : { ok: false, fout: 'Niets te wijzigen.' };
+}
+
+/** Body van POST (nieuw) of PATCH /api/notities/tags. */
+export function parseTag(b: Record<string, unknown>, nieuw: boolean): Resultaat<{ naam?: string; kleur?: Kleur }> {
+  const rij: { naam?: string; kleur?: Kleur } = {};
+  if (b.naam !== undefined || nieuw) {
+    const naam = schoneNaam(typeof b.naam === 'string' ? b.naam.replace(/^#+/, '') : b.naam, TAG_NAAM_MAX);
+    if (!naam) return { ok: false, fout: `Geef de tag een naam (max. ${TAG_NAAM_MAX} tekens).` };
+    rij.naam = naam;
+  }
+  if (b.kleur !== undefined) {
+    if (!isKleur(b.kleur)) return { ok: false, fout: 'Onbekende kleur.' };
+    rij.kleur = b.kleur;
+  }
+  return Object.keys(rij).length ? { ok: true, waarde: rij } : { ok: false, fout: 'Niets te wijzigen.' };
+}
+
+export type BulkActie =
+  | { soort: 'map'; mapId: string | null }
+  | { soort: 'kleur'; kleur: Kleur | null }
+  | { soort: 'vastgepind'; aan: boolean }
+  | { soort: 'tagErbij' | 'tagEraf'; tagId: string }
+  | { soort: 'verwijderen' | 'herstellen' };
+export const MAX_BULK = 200;
+
+/** Body van POST /api/notities/acties: één actie op meerdere notities. */
+export function parseBulk(b: Record<string, unknown>): Resultaat<{ ids: string[]; actie: BulkActie }> {
+  const ids = parseIds(b.ids, MAX_BULK, 'notities');
+  if (!ids.ok) return ids;
+  if (!ids.waarde.length) return { ok: false, fout: 'Kies eerst een notitie.' };
+  const goed = (actie: BulkActie) => ({ ok: true as const, waarde: { ids: ids.waarde, actie } });
+  switch (b.actie) {
+    case 'map':
+      return b.mapId === null || isUuid(b.mapId) ? goed({ soort: 'map', mapId: b.mapId }) : { ok: false, fout: 'Ongeldige map.' };
+    case 'kleur':
+      return b.kleur === null || isKleur(b.kleur) ? goed({ soort: 'kleur', kleur: b.kleur }) : { ok: false, fout: 'Onbekende kleur.' };
+    case 'vastgepind':
+      return typeof b.aan === 'boolean' ? goed({ soort: 'vastgepind', aan: b.aan }) : { ok: false, fout: 'Ongeldige invoer.' };
+    case 'tagErbij':
+    case 'tagEraf':
+      return isUuid(b.tagId) ? goed({ soort: b.actie, tagId: b.tagId }) : { ok: false, fout: 'Ongeldige tag.' };
+    case 'verwijderen':
+    case 'herstellen':
+      return goed({ soort: b.actie });
+    default:
+      return { ok: false, fout: 'Onbekende actie.' };
+  }
 }
 
 /** Het meegestuurde "sinds" (ISO-tijd) of null. */
@@ -488,11 +735,11 @@ export function dbZoekTermen(q: string): string[] {
     .slice(0, 6);
 }
 
-/** Past de notitie bij de zoekopdracht? Elke term moet in titel, tekst, klant of project staan. */
-export function pastBijZoek(n: Pick<NotitieSamenvatting, 'titel' | 'fragment' | 'klant' | 'project'> & { tekst?: string }, q: string): boolean {
+/** Past de notitie bij de zoekopdracht? Elke term moet in titel, tekst, klant, project, map of tags staan. */
+export function pastBijZoek(n: Pick<NotitieSamenvatting, 'titel' | 'fragment' | 'klant' | 'project'> & Partial<Pick<NotitieSamenvatting, 'tags' | 'map'>> & { tekst?: string }, q: string): boolean {
   const termen = zoekTermen(q);
   if (!termen.length) return true;
-  const hooi = normaliseer([n.titel, n.tekst ?? n.fragment, n.klant?.naam ?? '', n.project?.naam ?? ''].join(' '));
+  const hooi = normaliseer([n.titel, n.tekst ?? n.fragment, n.klant?.naam ?? '', n.project?.naam ?? '', n.map?.naam ?? '', ...(n.tags ?? []).map((t) => t.naam)].join(' '));
   return termen.every((t) => hooi.includes(t));
 }
 

@@ -1,6 +1,18 @@
 'use client';
 
-import { MAX_BIJLAGE_BYTES, type Bijlage, type Notitie, type NotitieFilter, type NotitieSamenvatting, type TiptapKnoop } from './kern';
+import {
+  MAX_BIJLAGE_BYTES,
+  type Bijlage,
+  type BulkActie,
+  type Kleur,
+  type Notitie,
+  type NotitieFilter,
+  type NotitieMap,
+  type NotitieSamenvatting,
+  type NotitieTag,
+  type Organisatie,
+  type TiptapKnoop
+} from './kern';
 
 // Browser-kant van de Scratchpad: fetch-hulpjes voor /api/notities. Gebruikt door de
 // pagina /scratchpad en het blok op de klant- en projectpagina.
@@ -56,8 +68,21 @@ export interface NotitieWijziging {
   projectId?: string | null;
   prive?: boolean;
   vastgepind?: boolean;
+  mapId?: string | null;
+  kleur?: Kleur | null;
+  tags?: string[];
   verwijderd?: false;
   sinds?: string;
+}
+
+export interface MapWijziging {
+  naam?: string;
+  emoji?: string | null;
+  kleur?: Kleur | null;
+  ouderId?: string | null;
+  klantId?: string | null;
+  projectId?: string | null;
+  positie?: number;
 }
 
 function qs(p: Record<string, string | null | undefined>): string {
@@ -78,7 +103,19 @@ export const notitieApi = {
   wijzig: (id: string, b: NotitieWijziging, opties: { keepalive?: boolean } = {}) =>
     api<{ notitie: NotitieSamenvatting }>(`/api/notities/${id}`, { method: 'PATCH', body: JSON.stringify(b), keepalive: opties.keepalive }),
   verwijder: (id: string) => api<{ ok: true }>(`/api/notities/${id}`, { method: 'DELETE' }),
-  herstel: (id: string) => api<{ notitie: NotitieSamenvatting }>(`/api/notities/${id}`, { method: 'PATCH', body: JSON.stringify({ verwijderd: false }) })
+  herstel: (id: string) => api<{ notitie: NotitieSamenvatting }>(`/api/notities/${id}`, { method: 'PATCH', body: JSON.stringify({ verwijderd: false }) }),
+  verwijzingen: (id: string) => api<{ notities: NotitieSamenvatting[] }>(`/api/notities/${id}/verwijzingen`),
+  prullenbak: () => api<{ notities: NotitieSamenvatting[] }>('/api/notities/prullenbak'),
+  /** Eén actie op meerdere notities (map, kleur, tag, vastpinnen, verwijderen, terugzetten). */
+  actie: ({ soort, ...rest }: BulkActie, ids: string[]) =>
+    api<{ notities: NotitieSamenvatting[] }>('/api/notities/acties', { method: 'POST', body: JSON.stringify({ ids, actie: soort, ...rest }) }),
+  organisatie: () => api<{ organisatie: Organisatie | null }>('/api/notities/organisatie'),
+  maakMap: (b: MapWijziging & { naam: string }) => api<{ map: NotitieMap }>('/api/notities/mappen', { method: 'POST', body: JSON.stringify(b) }),
+  wijzigMap: (id: string, b: MapWijziging) => api<{ map: NotitieMap }>(`/api/notities/mappen/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  verwijderMap: (id: string) => api<{ ok: true }>(`/api/notities/mappen/${id}`, { method: 'DELETE' }),
+  maakTag: (b: { naam: string; kleur?: Kleur }) => api<{ tag: NotitieTag }>('/api/notities/tags', { method: 'POST', body: JSON.stringify(b) }),
+  wijzigTag: (id: string, b: { naam?: string; kleur?: Kleur }) => api<{ tag: NotitieTag }>(`/api/notities/tags/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  verwijderTag: (id: string) => api<{ ok: true }>(`/api/notities/tags/${id}`, { method: 'DELETE' })
 };
 
 /**

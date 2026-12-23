@@ -4,7 +4,7 @@ import { logFout } from '@/lib/log';
 import type { NotitieInvoer } from './kern';
 import { NotitieFout } from './repo';
 
-// Gedeelde stukken voor de Scratchpad-routes (/api/notities en /api/notities/[id]).
+// Gedeelde stukken voor de Scratchpad-routes (/api/notities…).
 
 const GEEN_CACHE = { 'Cache-Control': 'private, no-store' } as const;
 

@@ -5,13 +5,21 @@ import type { Editor } from '@tiptap/react';
 import { Persoon } from '@/components/team/Persoon';
 import { useToast } from '@/components/agenda/Toast';
 import { korteDatum, relatief } from '@/lib/dashboard/tijd';
-import { jsonBytes, maakFragment, platteTekst, schoonTitel, TITEL_MAX, zelfdeInhoud, type Notitie, type NotitieSamenvatting, type TiptapKnoop } from '@/lib/notities/kern';
+import { jsonBytes, maakFragment, platteTekst, schoonTitel, TITEL_MAX, weergaveTitel, zelfdeInhoud, type Notitie, type NotitieSamenvatting, type TiptapKnoop } from '@/lib/notities/kern';
 import { bewaarConcept, leesConcept, notitieApi, NotitieApiFout, wisConcept, type Concept, type NotitieWijziging } from '@/lib/notities/client';
+import { kruimels } from '@/lib/notities/ordenen';
+import { SJABLONEN, type Sjabloon } from '@/lib/notities/sjablonen';
+import { Icoon, KleurRij, MapIcoon, Pop, TagChip } from './Bouwstenen';
+import { DocIcoon } from './DocIcoon';
 import { NotitieEditor } from './Editor';
 import { EmojiKiezer } from './EmojiKiezer';
 import { Koppelen, type Koppeling } from './Koppelen';
+import { useScratchpad } from './ScratchpadContext';
+import { TagKiezer } from './TagKiezer';
 
-// Eén notitie bewerken: icoon, grote titel, koppeling, privé/vastpinnen en de tekst. Alles slaat
+// Eén notitie bewerken: kruimelpad, icoon, grote titel, map, tags, kleur, koppeling, privé en de
+// tekst. Ordenen (map, tags, kleur, vastpinnen) gaat via de Scratchpad (doe) en staat los van het
+// opslaan van de tekst. De rest slaat
 // vanzelf op (800 ms na de laatste toets), één verzoek tegelijk, met de versie die je kent
 // ("sinds"): heeft een ander de notitie intussen gewijzigd, dan kies je zelf welke versie blijft.
 // Nooit werk kwijt: tot het is opgeslagen staat het ook in de browser (concept), en bij
@@ -33,28 +41,31 @@ const KEEPALIVE_MAX = 60_000;
 
 export function NotitieScherm({
   notitie,
-  mijnId,
+  samen,
   nieuw = false,
   onBijgewerkt,
-  onVerwijder,
-  onTerug
+  onMappen
 }: {
   notitie: Notitie;
-  mijnId: string;
+  /** De notitie zoals hij nu in de lijst staat: map, tags, kleur en vastgepind. */
+  samen: NotitieSamenvatting;
   /** Net aangemaakt: de cursor staat in de titel. */
   nieuw?: boolean;
   onBijgewerkt: (n: Partial<NotitieSamenvatting> & { id: string }) => void;
-  onVerwijder: (n: NotitieSamenvatting) => void;
-  /** Mobiel: terug naar de lijst. */
-  onTerug?: () => void;
+  /** Smal scherm: de zijbalk tonen. */
+  onMappen: () => void;
 }) {
   const toast = useToast();
+  const { mijnId, mappen, ingericht, blik, gaNaar, openNotitie, doe, verplaats, dupliceer, kopieerLink, maakTaak } = useScratchpad();
   const id = notitie.id;
   const [titel, setTitel] = useState(notitie.titel);
   const [emoji, setEmoji] = useState(notitie.emoji);
   const [koppeling, setKoppeling] = useState<Koppeling>({ klant: notitie.klant, project: notitie.project });
   const [prive, setPrive] = useState(notitie.prive);
-  const [vastgepind, setVastgepind] = useState(notitie.vastgepind);
+  const { vastgepind, kleur, tags } = samen;
+  const pad = kruimels(mappen, samen.map?.id);
+  const [leeg, setLeeg] = useState(() => !platteTekst(notitie.inhoud) && (notitie.inhoud.content?.length ?? 0) <= 1);
+  const [verwijzingen, setVerwijzingen] = useState<NotitieSamenvatting[]>([]);
   const [bewerkt, setBewerkt] = useState({ op: notitie.bewerktOp, door: notitie.bewerktDoor });
   const [status, setStatus] = useState<Status>('opgeslagen');
   const [foutTekst, setFoutTekst] = useState('');
@@ -139,7 +150,11 @@ export function NotitieScherm({
         const nog = wachtend.current;
         if ('emoji' in nog) delete lokaal.emoji;
         if ('prive' in nog) delete lokaal.prive;
-        if ('vastgepind' in nog) delete lokaal.vastgepind;
+        // Ordenen loopt apart en kan al verder zijn dan dit antwoord.
+        delete lokaal.map;
+        delete lokaal.kleur;
+        delete lokaal.tags;
+        delete lokaal.vastgepind;
         if ('klantId' in nog || 'projectId' in nog) {
           delete lokaal.klant;
           delete lokaal.project;
@@ -205,6 +220,7 @@ export function NotitieScherm({
   // Inhoud gewijzigd (vanuit de editor).
   const opInhoud = useCallback(() => {
     vuil.current.inhoud = true;
+    setLeeg(editor.current?.isEmpty ?? false);
     plan();
   }, [plan]);
 
@@ -304,12 +320,31 @@ export function NotitieScherm({
     toast(p ? 'Privé: alleen jij ziet deze notitie.' : 'Gedeeld met het team.');
   }
 
-  function wisselPin() {
-    const v = !vastgepind;
-    setVastgepind(v);
-    onBijgewerkt({ id, vastgepind: v });
-    zet({ vastgepind: v });
+  /** Een sjabloon in een lege notitie; titel en icoon alleen als je die nog niet koos. */
+  function kiesSjabloon(s: Sjabloon) {
+    const e = editor.current;
+    if (!e || !e.isEmpty) return;
+    e.commands.setContent(s.inhoud, { emitUpdate: true });
+    if (!titelNu.current) wijzigTitel(s.titel);
+    if (!emoji) kiesEmoji(s.emoji);
+    // Pas als de titel van het sjabloon er staat: dan typ je er meteen je eigen titel overheen.
+    window.setTimeout(() => {
+      titelRef.current?.focus();
+      titelRef.current?.select();
+    }, 0);
   }
+
+  // Welke notities verwijzen hierheen ("Genoemd in")?
+  useEffect(() => {
+    let weg = false;
+    notitieApi
+      .verwijzingen(id)
+      .then((r) => !weg && setVerwijzingen(r.notities))
+      .catch(() => {});
+    return () => {
+      weg = true;
+    };
+  }, [id]);
 
   /** Andere inhoud in de editor zetten (concept terug, hun versie) zonder autosave-lus. */
   function laadInhoud(inhoud: TiptapKnoop, t: string) {
@@ -353,7 +388,6 @@ export function NotitieScherm({
     setEmoji(conflict.emoji);
     setKoppeling({ klant: conflict.klant, project: conflict.project });
     setPrive(conflict.prive);
-    setVastgepind(conflict.vastgepind);
     setBewerkt({ op: conflict.bewerktOp, door: conflict.bewerktDoor });
     onBijgewerkt(conflict);
     wisConcept(mijnId, id);
@@ -384,30 +418,52 @@ export function NotitieScherm({
     };
   }, [menu]);
 
+  function taak(tekst?: string) {
+    maakTaak({ id, titel: schoonTitel(titel), klant: koppeling.klant, project: koppeling.project }, tekst);
+  }
+
+  async function kopie() {
+    await spoel();
+    dupliceer(id);
+  }
+
   async function verwijder() {
     setMenu(false);
     setZeker(false);
     await spoel();
-    onVerwijder({ ...notitie, titel: titelNu.current, emoji, prive, vastgepind, klant: koppeling.klant, project: koppeling.project, bewerktOp: basis.current });
+    await doe({ soort: 'verwijderen' }, [id]);
   }
 
   const statusTekst =
     status === 'opslaan' ? 'Opslaan…' : status === 'wijzigingen' ? 'Wijzigingen…' : status === 'fout' ? 'Niet opgeslagen' : status === 'conflict' ? 'Conflict' : 'Opgeslagen';
 
   return (
-    <article className="sp-notitie" aria-label={titel || 'Naamloze notitie'}>
+    <article className="sp-notitie" data-kleur={kleur ?? undefined} aria-label={titel || 'Naamloze notitie'}>
       <div className="sp-notitie-balk">
-        {onTerug && (
-          <button type="button" className="sp-meta-knop sp-terug" onClick={onTerug}>
-            ← Notities
+        <nav className="sp-kruimels" aria-label="Kruimelpad">
+          <button type="button" className="sp-kruimel sp-alleen-smal" onClick={() => gaNaar(blik)} aria-label="Terug naar het overzicht">
+            ←
           </button>
-        )}
+          <button type="button" className="sp-kruimel sp-alleen-smal" onClick={onMappen} aria-label="Mappen">
+            ☰
+          </button>
+          {pad.length === 0 && (
+            <button type="button" className="sp-kruimel" onClick={() => gaNaar({ soort: ingericht ? 'los' : 'alles' })}>
+              {ingericht ? 'Zonder map' : 'Alle notities'}
+            </button>
+          )}
+          {pad.map((m) => (
+            <button key={m.id} type="button" className="sp-kruimel" onClick={() => gaNaar({ soort: 'map', id: m.id })}>
+              <MapIcoon map={m} maat={14} /> {m.naam}
+            </button>
+          ))}
+        </nav>
         <span className={`sp-status is-${status}`} role="status" aria-live="polite" title={foutTekst || undefined}>
           <span className="sp-status-stip" aria-hidden="true" />
-          {statusTekst}
+          <span className="sp-status-tekst">{statusTekst}</span>
         </span>
         <div className="sp-notitie-acties">
-          <button type="button" className={`sp-meta-knop${vastgepind ? ' is-aan' : ''}`} aria-pressed={vastgepind} onClick={wisselPin} title="Vastpinnen: bovenaan in de lijst en op het dashboard">
+          <button type="button" className={`sp-meta-knop${vastgepind ? ' is-aan' : ''}`} aria-pressed={vastgepind} onClick={() => void doe({ soort: 'vastgepind', aan: !vastgepind }, [id])} title="Vastpinnen: bovenaan in de lijst en op het dashboard">
             <svg viewBox="0 0 24 24" width="14" height="14" fill={vastgepind ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
               <path d="M9 3.5h6l-1 5 3.5 3.5v1.5h-11V12L10 8.5z" />
               <path d="M12 13.5V20" strokeLinecap="round" />
@@ -443,6 +499,10 @@ export function NotitieScherm({
             </button>
             {menu && (
               <div className="sp-pop sp-menu-pop" role="menu" onMouseLeave={() => setZeker(false)}>
+                {ingericht && <MenuKnop onKies={() => (setMenu(false), verplaats([id]))}>Verplaatsen naar…</MenuKnop>}
+                <MenuKnop onKies={() => (setMenu(false), taak())}>Taak maken</MenuKnop>
+                <MenuKnop onKies={() => (setMenu(false), void kopie())}>Dupliceren</MenuKnop>
+                <MenuKnop onKies={() => (setMenu(false), kopieerLink(id))}>Link kopiëren</MenuKnop>
                 <button
                   type="button"
                   role="menuitem"
@@ -461,7 +521,7 @@ export function NotitieScherm({
                   Tekst kopiëren
                 </button>
                 <button type="button" role="menuitem" className={`sp-menu-item is-gevaar${zeker ? ' is-zeker' : ''}`} onClick={() => (zeker ? void verwijder() : setZeker(true))}>
-                  {zeker ? 'Zeker weten? Klik nog eens' : 'Verwijderen'}
+                  {zeker ? 'Zeker weten? Klik nog eens' : 'Naar prullenbak'}
                 </button>
               </div>
             )}
@@ -510,9 +570,23 @@ export function NotitieScherm({
         </p>
       )}
 
+      {kleur && <div className="sp-omslag" aria-hidden="true" />}
       <div className="sp-blad">
         <div className="sp-kopregel">
           <EmojiKiezer waarde={emoji} onKies={kiesEmoji} />
+          {ingericht && (
+            <Pop label="Kleur van de notitie" popKlasse="sp-pop-links" knop={<><Icoon naam="kleur" maat={14} /> Kleur</>}>
+              {(sluit) => (
+                <KleurRij
+                  waarde={kleur}
+                  onKies={(k) => {
+                    sluit();
+                    void doe({ soort: 'kleur', kleur: k }, [id]);
+                  }}
+                />
+              )}
+            </Pop>
+          )}
           <Koppelen waarde={koppeling} onWijzig={wijzigKoppeling} />
         </div>
         <textarea
@@ -533,6 +607,19 @@ export function NotitieScherm({
             }
           }}
         />
+        {ingericht && (
+          <div className="sp-eigenschappen">
+            <button type="button" className="sp-meta-knop" onClick={() => verplaats([id])} title="Verplaatsen naar een andere map">
+              {samen.map ? <MapIcoon map={samen.map} maat={14} /> : <Icoon naam="map" maat={15} />} {samen.map?.naam ?? 'In een map zetten'}
+            </button>
+            {tags.map((t) => (
+              <TagChip key={t.id} tag={t} onKlik={() => gaNaar({ soort: 'tag', id: t.id })} onWeg={() => void doe({ soort: 'tagEraf', tagId: t.id }, [id])} />
+            ))}
+            <Pop label="Tags kiezen" popKlasse="sp-pop-links" knop={<><Icoon naam="tag" maat={14} /> {tags.length ? '' : 'Tag toevoegen'}</>}>
+              {() => <TagKiezer gekozen={tags.map((t) => t.id)} onWissel={(t, aan) => void doe({ soort: aan ? 'tagErbij' : 'tagEraf', tagId: t.id }, [id])} />}
+            </Pop>
+          </div>
+        )}
         <p className="sp-wie">
           <Persoon id={notitie.gemaaktDoor} voorvoegsel="door" />
           <span className="sp-wie-tekst" suppressHydrationWarning>
@@ -547,8 +634,51 @@ export function NotitieScherm({
             </>
           )}
         </p>
-        <NotitieEditor key={editorVersie} notitieId={id} inhoud={startInhoud} onWijziging={opInhoud} onKlaar={opEditor} />
+        <NotitieEditor key={editorVersie} notitieId={id} inhoud={startInhoud} onWijziging={opInhoud} onKlaar={opEditor} onTaak={taak} />
+        {leeg && (
+          <div className="sp-sjablonen">
+            <p className="sp-slash-kop">Of begin met een sjabloon</p>
+            <ul>
+              {SJABLONEN.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => kiesSjabloon(s)}>
+                    <span aria-hidden="true">{s.emoji}</span>
+                    <span>
+                      <strong>{s.naam}</strong>
+                      {s.uitleg}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {verwijzingen.length > 0 && (
+          <section className="sp-verwijzingen" aria-label="Genoemd in">
+            <h2 className="sp-slash-kop">Genoemd in</h2>
+            <ul>
+              {verwijzingen.map((v) => (
+                <li key={v.id}>
+                  <button type="button" className="sp-verwijzing" onClick={() => openNotitie(v.id)}>
+                    <span className="sp-item-icoon" aria-hidden="true">
+                      {v.emoji ?? <DocIcoon />}
+                    </span>
+                    {weergaveTitel(v)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </article>
+  );
+}
+
+function MenuKnop({ onKies, children }: { onKies: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" role="menuitem" className="sp-menu-item" onClick={onKies}>
+      {children}
+    </button>
   );
 }

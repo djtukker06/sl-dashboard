@@ -7,6 +7,8 @@
 //     wordt nergens als losse HTML getoond, migratie 0031 = UITVOEREN_0031.sql met RLS via
 //     is_teamlid(), de module staat in de rail, de tabel zit in de back-up, het dashboard en
 //     de klant- en projectpagina tonen het blok, en uitloggen wist de concepten.
+//   - mappen, tags en kleuren (0052): invoer, mappenboom, verplaatsen, groeperen, sjablonen, de
+//     nieuwe blokken in het echte schema van de editor, en de terugval zonder die migratie.
 // De RLS van public.notities (gedeeld/privé, maker, zacht verwijderen) staat in
 // scripts/test-rls.mjs (scenario E, PGlite).
 //
@@ -20,9 +22,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lees = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 
-let K;
+let K, O, SJ, SCH;
 try {
-  K = await import(pathToFileURL(path.join(ROOT, "lib", "notities", "kern.ts")).href);
+  const laad = (f) => import(pathToFileURL(path.join(ROOT, "lib", "notities", f)).href);
+  K = await laad("kern.ts");
+  O = await laad("ordenen.ts");
+  SJ = await laad("sjablonen.ts");
+  SCH = await laad("schema.ts");
 } catch (e) {
   if (process.execArgv.includes("--experimental-strip-types")) throw e;
   const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
@@ -158,7 +164,21 @@ const { getSchema } = await import("@tiptap/core");
 const StarterKit = (await import("@tiptap/starter-kit")).default;
 const TaskList = (await import("@tiptap/extension-task-list")).default;
 const TaskItem = (await import("@tiptap/extension-task-item")).default;
-const SCHEMA = getSchema([StarterKit.configure({ heading: { levels: [1, 2, 3] } }), TaskList, TaskItem.configure({ nested: true })]);
+const { Details, DetailsContent, DetailsSummary } = await import("@tiptap/extension-details");
+const { TableKit } = await import("@tiptap/extension-table");
+const SCHEMA = getSchema([
+  StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  SCH.Tekstkleur,
+  SCH.Markering,
+  SCH.Uitgelicht,
+  SCH.Notitielink,
+  Details,
+  DetailsSummary,
+  DetailsContent,
+  TableKit,
+]);
 test("inhoud: knopen en marks bestaan in het schema van de editor", () => {
   for (const type of ["doc", "paragraph", "text", "heading", "bulletList", "orderedList", "listItem", "taskList", "taskItem", "blockquote", "codeBlock", "horizontalRule", "hardBreak"]) {
     assert.ok(SCHEMA.nodes[type], type);
@@ -359,6 +379,154 @@ test("bijlage-paden: per notitie, vast formaat", () => {
   assert.equal(K.schoonType("text/html<script>"), "application/octet-stream");
   assert.equal(K.leesbareGrootte(2_500_000), "2,4 MB");
   assert.ok(K.isAfbeelding("image/PNG") && !K.isAfbeelding("image/svg+xml"));
+});
+
+// ---------- mappen, tags en kleuren (0052) ----------
+const ID = (x) => `c0c0c0c0-0000-4000-8000-00000000000${x}`;
+const geldig = (d) => SCHEMA.nodeFromJSON(d).check();
+test("nieuwe blokken: uitgelicht, uitklap, tabel, notitielink en kleuren blijven staan en zijn geldig", () => {
+  const cel = (type, x) => ({ type, attrs: { colspan: 1, rowspan: 1, colwidth: null }, content: [p(t(x))] });
+  const d = doc(
+    { type: "uitgelicht", attrs: { kleur: "blauw", emoji: "🎯" }, content: [p(t("Doel"))] },
+    { type: "details", content: [{ type: "detailsSummary", content: [t("Kop")] }, { type: "detailsContent", content: [p(t("in"))] }] },
+    { type: "table", content: [{ type: "tableRow", content: [cel("tableHeader", "a"), cel("tableHeader", "b")] }, { type: "tableRow", content: [cel("tableCell", "1"), cel("tableCell", "2")] }] },
+    p(t("zie "), { type: "notitielink", attrs: { id: ID(1), titel: "Plan" } }, t("rood", [{ type: "tekstkleur", attrs: { kleur: "rood" } }, { type: "markering", attrs: { kleur: "geel" } }])),
+  );
+  assert.deepEqual(K.schoonInhoud(d), d);
+  geldig(d);
+  assert.equal(K.platteTekst(d), "Doel\nKop\nin\na\nb\n1\n2\nzie Planrood");
+  assert.deepEqual(K.notitieLinks(d), [ID(1)]);
+  assert.deepEqual(K.parseNotitie({ inhoud: d }, false).waarde.links, [ID(1)]);
+});
+test("nieuwe blokken: kapotte of vreemde invoer wordt altijd een geldig document", () => {
+  const gevallen = [
+    doc({ type: "uitgelicht", attrs: { kleur: "url(x)", emoji: "<b>" } }),
+    doc({ type: "uitgelicht", content: [t("los"), { type: "hardBreak" }] }),
+    doc({ type: "details" }),
+    doc({ type: "details", content: [{ type: "detailsContent", content: [t("x")] }, { type: "detailsSummary", content: [p(t("blok"))] }] }),
+    doc({ type: "detailsSummary", content: [t("wees")] }, { type: "tableRow", content: [] }, { type: "tableCell", content: [p()] }),
+    doc({ type: "table", content: [] }, { type: "table", content: [{ type: "tableRow", content: [p(t("x"))] }] }),
+    doc({ type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", attrs: { colspan: 999, colwidth: ["x"] } }] }] }),
+    doc({ type: "notitielink", attrs: { id: ID(1) } }, p({ type: "notitielink", attrs: { id: "x" } }, { type: "notitielink", attrs: { id: ID(2), titel: 5 } })),
+    doc(p(t("x", [{ type: "tekstkleur", attrs: { kleur: "red;background:url(x)" } }, { type: "markering" }]))),
+  ];
+  for (const g of gevallen) {
+    const s = K.schoonInhoud(g);
+    geldig(s);
+    assert.deepEqual(K.schoonInhoud(s), s, "opschonen is stabiel");
+    assert.ok(!/url\(|<b>/.test(JSON.stringify(s)));
+  }
+});
+test("sjablonen: komen ongewijzigd door de opschoning en zijn geldig in de editor", () => {
+  assert.ok(SJ.SJABLONEN.length >= 5);
+  for (const s of SJ.SJABLONEN) {
+    assert.deepEqual(K.schoonInhoud(s.inhoud), s.inhoud, s.id);
+    geldig(s.inhoud);
+    assert.ok(K.isEmoji(s.emoji), s.id);
+  }
+});
+test("map, kleur en tags in de invoer van een notitie", () => {
+  assert.deepEqual(K.parseNotitie({ mapId: UUID, kleur: "groen" }, false).waarde, { map_id: UUID, kleur: "groen" });
+  assert.deepEqual(K.parseNotitie({ mapId: null, kleur: null }, false).waarde, { map_id: null, kleur: null });
+  assert.equal(K.parseNotitie({ mapId: "x" }, false).ok, false);
+  assert.equal(K.parseNotitie({ kleur: "#ff0000" }, false).ok, false);
+  assert.equal(K.parseNotitie({ tags: [] }, false).ok, true, "alleen tags wijzigen mag");
+  assert.deepEqual(K.parseIds([UUID, UUID.toUpperCase()], 30, "tags").waarde, [UUID]);
+  assert.equal(K.parseIds(["x"], 30, "tags").ok, false);
+  assert.equal(K.parseIds(Array.from({ length: 9 }, (_, i) => ID(i)), 5, "tags").ok, false);
+});
+test("mappen en tags: invoer controleren", () => {
+  assert.deepEqual(K.parseMap({ naam: "  Klanten\n A ", kleur: "blauw", emoji: "📁", ouderId: UUID, positie: 1.5, created_by: UUID }, true).waarde, { naam: "Klanten A", kleur: "blauw", emoji: "📁", ouder_id: UUID, positie: 1.5 });
+  for (const b of [{}, { naam: " " }, { naam: "a".repeat(81) }, { naam: "x", kleur: "wit" }, { naam: "x", emoji: "abc" }, { naam: "x", ouderId: 3 }, { naam: "x", positie: Infinity }]) assert.equal(K.parseMap(b, true).ok, false, JSON.stringify(b));
+  assert.equal(K.parseMap({}, false).ok, false);
+  assert.deepEqual(K.parseTag({ naam: "#Website ", kleur: "rood" }, true).waarde, { naam: "Website", kleur: "rood" });
+  assert.equal(K.parseTag({ naam: "x", kleur: null }, true).ok, false);
+});
+test("acties op meerdere notities: alleen bekende, met geldige id's", () => {
+  assert.deepEqual(K.parseBulk({ ids: [UUID], actie: "map", mapId: null }).waarde, { ids: [UUID], actie: { soort: "map", mapId: null } });
+  assert.equal(K.parseBulk({ ids: [UUID], actie: "tagErbij", tagId: ID(1) }).ok, true);
+  for (const b of [{ ids: [], actie: "verwijderen" }, { ids: [UUID], actie: "wis" }, { ids: [UUID], actie: "map" }, { ids: "x", actie: "verwijderen" }, { ids: [UUID], actie: "vastgepind", aan: 1 }]) assert.equal(K.parseBulk(b).ok, false, JSON.stringify(b));
+});
+const M = (id, ouder = null, positie = 1, naam = `map ${id}`) => ({ id, naam, emoji: null, kleur: null, ouderId: ouder, positie, klant: null, project: null });
+test("mappenboom: volgorde, kruimelpad, submappen en tellingen", () => {
+  const m = [M("b", null, 2), M("a", null, 1), M("a1", "a", 1), M("a2", "a", 0), M("a11", "a1")];
+  assert.deepEqual(O.platteBoom(O.bouwBoom(m)).map((k) => `${k.diepte}${k.map.id}`), ["0a", "1a2", "1a1", "2a11", "0b"]);
+  assert.deepEqual(O.kruimels(m, "a11").map((x) => x.id), ["a", "a1", "a11"]);
+  assert.deepEqual([...O.metSubmappen(m, "a")].sort(), ["a", "a1", "a11", "a2"]);
+  const tel = O.tellingen(m, [{ map: { id: "a11" } }, { map: { id: "a" } }, { map: null }]);
+  assert.equal(tel.get("a"), 2);
+  assert.equal(tel.get("b"), 0);
+});
+test("mappenboom: een kring of ontbrekende ouder laat geen map verdwijnen en loopt niet vast", () => {
+  const m = [M("a", "b"), M("b", "a"), M("c", "weg")];
+  assert.equal(O.platteBoom(O.bouwBoom(m)).length, 3);
+  assert.ok(O.kruimels(m, "a").length <= 2);
+});
+test("verplaatsen: niet in zichzelf of een submap, niet dieper dan 6; positie ernaast", () => {
+  const m = [M("a", null, 1), M("b", null, 2), M("c", null, 3), M("a1", "a"), M("a2", "a1")];
+  assert.equal(O.magNaar(m, "a", "a2"), false);
+  assert.equal(O.magNaar(m, "a", "a"), false);
+  assert.equal(O.magNaar(m, "a", "b"), true);
+  assert.equal(O.magNaar(m, "a1", null), true);
+  const diep = ["1", "2", "3", "4", "5"].map((x, i, r) => M(`d${x}`, i ? `d${r[i - 1]}` : null));
+  assert.equal(O.magNaar([...m, ...diep], "c", "d5"), true);
+  assert.equal(O.magNaar([...m, ...diep], "a", "d5"), false);
+  assert.equal(O.positieNaast(m, "c", m[0], "voor"), 0);
+  assert.equal(O.positieNaast(m, "c", m[0], "na"), 1.5);
+  assert.equal(O.positieNaast(m, "a", m[2], "na"), 4);
+});
+const TAGS = [{ id: ID(1), naam: "Website", kleur: "blauw" }, { id: ID(2), naam: "Idee", kleur: "geel" }];
+const nn = (o) => n({ map: null, kleur: null, tags: [], ...o });
+test("weergaven, tagfilter, sorteren en groeperen", () => {
+  const map = M(ID(9));
+  const lijst = [nn({ id: "1", titel: "b", tags: TAGS, map }), nn({ id: "2", titel: "A", tags: [TAGS[0]], klant: { id: ID(5), naam: "K", lead: false } }), nn({ id: "3", titel: "", vastgepind: true })];
+  const ids = (b) => lijst.filter((x) => O.inBlik(x, b, "a")).map((x) => x.id).join();
+  assert.equal(ids({ soort: "alles" }), "1,2,3");
+  assert.equal(ids({ soort: "los" }), "2,3");
+  assert.equal(ids({ soort: "map", id: ID(9) }), "1");
+  assert.equal(ids({ soort: "tag", id: ID(2) }), "1");
+  assert.equal(ids({ soort: "klant", id: ID(5) }), "2");
+  assert.equal(ids({ soort: "vast" }), "3");
+  assert.deepEqual(lijst.filter((x) => O.metTags(x, [ID(1), ID(2)])).map((x) => x.id), ["1"]);
+  assert.deepEqual(O.sorteer(lijst, "titel").map((x) => x.id), ["3", "2", "1"]);
+  const g = O.groepeer(lijst, "tag", { mappen: [map], tags: TAGS });
+  assert.deepEqual(g.map((x) => `${x.naam}:${x.notities.map((y) => y.id).join("")}`), ["Idee:1", "Website:12", "Zonder tag:3"]);
+  assert.equal(O.groepeer([], "map", { mappen: [map], tags: [] }, true).length, 2, "het bord toont ook lege mappen");
+  assert.equal(K.pastBijZoek(lijst[1], "website"), true, "zoeken vindt ook tags");
+  assert.notEqual(O.volgendeKleur(TAGS), "blauw");
+});
+test("adres: heen en terug, en onzin wordt het overzicht", () => {
+  for (const b of [{ soort: "alles" }, { soort: "prive" }, { soort: "prullenbak" }, { soort: "map", id: ID(1) }, { soort: "klant", id: ID(2) }]) {
+    assert.deepEqual(O.blikUit(new URL(O.scratchpadUrl(b, ID(3)), "https://x.nl").searchParams), b);
+  }
+  assert.deepEqual(O.blikUit(new URLSearchParams("map=x&toon=y")), { soort: "alles" });
+});
+test("alle nieuwe routes via de teamcheck, zonder service-role", () => {
+  for (const f of ["organisatie", "prullenbak", "acties", "mappen", "mappen/[id]", "tags", "tags/[id]", "[id]/verwijzingen"].map((x) => `app/api/notities/${x}/route.ts`)) {
+    const src = lees(f);
+    const methoden = [...src.matchAll(/export (?:const|async function) (GET|POST|PATCH|DELETE|PUT)\b/g)].map((m) => m[1]);
+    assert.ok(methoden.length > 0, f);
+    for (const m of methoden) assert.match(src, new RegExp(`export const ${m} = teamlidRoute\\(`), `${f} ${m}`);
+    assert.ok(!/service-role|systeemClient/.test(src), f);
+  }
+});
+test("migratie 0052: alleen toevoegend, zelfde kleuren als de code, en gelijk aan UITVOEREN_0052.sql", () => {
+  const m = lees("supabase/migrations/0052_scratchpad_mappen.sql");
+  assert.equal(m, lees("supabase/UITVOEREN_0052.sql"));
+  const code = m.replace(/--.*$/gm, "");
+  assert.ok(!/drop table|drop column|truncate|delete from/i.test(code), "verwijdert niets");
+  assert.equal((code.match(/update public\.notities set/g) || []).length, 1, "alleen de trigger bij het verwijderen van een map");
+  const lijst = `(${K.KLEUREN.map((k) => `'${k}'`).join(", ")})`;
+  assert.equal(code.split(lijst).length - 1, 3);
+  assert.match(lees("lib/backup/formaat-kern.ts"), /naam: 'notitie_mappen', pk: \['id'\], zelfVerwijzing: 'ouder_id'/);
+});
+test("zonder 0052 blijven de notities werken (terugval op de oude kolommen)", () => {
+  const repo = lees("lib/notities/repo.ts");
+  assert.match(repo, /async function metOrde/);
+  assert.match(repo, /kolomOntbreekt\(r\.error\)/);
+  for (const f of ["notitiesLijst", "notitieOphalen", "notitieMaken", "notitieWijzigen"]) {
+    assert.match(repo.slice(repo.indexOf(`function ${f}(`), repo.indexOf("\n}\n", repo.indexOf(`function ${f}(`))), /metOrde\(/, f);
+  }
 });
 
 console.log(`test-notities: ${fout ? `FOUTEN (${goed} geslaagd, ${fout} mislukt)` : `${goed} geslaagd`}`);

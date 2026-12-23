@@ -198,9 +198,13 @@ export const TABELLEN: TabelDef[] = [
   { naam: 'client_notes', pk: ['id'] },
   { naam: 'projects', pk: ['id'] },
   { naam: 'project_eigenaren', pk: ['project_id', 'user_id'] },
+  // Mappen van de Scratchpad (0052): vóór notities, want notities.map_id verwijst ernaar.
+  { naam: 'notitie_mappen', pk: ['id'], zelfVerwijzing: 'ouder_id' },
+  { naam: 'notitie_tags', pk: ['id'] },
   // Scratchpad (0031): fragment is gegenereerd uit inhoud_tekst.
   { naam: 'notities', pk: ['id'], zonder: ['fragment'] },
   { naam: 'notitie_bestanden', pk: ['id'] },
+  { naam: 'notitie_tag_links', pk: ['notitie_id', 'tag_id'] },
   { naam: 'invoice_counters', pk: ['year'] },
   // Terugkerende facturen (0036): vóór invoices, want invoices.terugkerend_id verwijst ernaar.
   { naam: 'terugkerende_facturen', pk: ['id'] },
