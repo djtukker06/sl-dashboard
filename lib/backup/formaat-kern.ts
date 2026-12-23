@@ -198,6 +198,10 @@ export const TABELLEN: TabelDef[] = [
   { naam: 'client_notes', pk: ['id'] },
   { naam: 'projects', pk: ['id'] },
   { naam: 'project_eigenaren', pk: ['project_id', 'user_id'] },
+  // Strokenplanning (0053).
+  { naam: 'planning_rijen', pk: ['id'] },
+  { naam: 'planning_stroken', pk: ['id'] },
+  { naam: 'planning_dicht', pk: ['id'] },
   // Mappen van de Scratchpad (0052): vóór notities, want notities.map_id verwijst ernaar.
   { naam: 'notitie_mappen', pk: ['id'], zelfVerwijzing: 'ouder_id' },
   { naam: 'notitie_tags', pk: ['id'] },

@@ -460,7 +460,7 @@ console.log("Team van twee, stap 3 (klanten & projecten)");
 {
   const modules = lees("lib/modules.ts");
   const ids = [...modules.matchAll(/^\s{4}id: '([a-z]+)'/gm)].map((m) => m[1]);
-  check(ids.length === 10 && ids.includes("klanten") && ids.includes("bestanden") && ids.includes("scratchpad") && ids.includes("delen"), "rail: 10 items, waaronder Klanten, Bestanden, Scratchpad en Delen", ids.join(","));
+  check(ids.length === 11 && ids.includes("planning") && ids.includes("klanten") && ids.includes("bestanden") && ids.includes("scratchpad") && ids.includes("delen"), "rail: 11 items, waaronder Planning, Klanten, Bestanden, Scratchpad en Delen", ids.join(","));
   check(/paden: \['\/klanten', '\/projecten'\]/.test(modules), "Klanten is actief op /klanten en /projecten");
   check(/redirect\('\/projecten'\)/.test(lees("app/(app)/agenda/projecten/page.tsx")), "/agenda/projecten stuurt door naar /projecten");
   for (const f of ["app/(app)/klanten/page.tsx", "app/(app)/klanten/[id]/page.tsx", "app/(app)/projecten/page.tsx", "app/(app)/projecten/[id]/page.tsx"]) {

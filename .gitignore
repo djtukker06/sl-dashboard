@@ -46,3 +46,6 @@ next-env.d.ts
 
 # rooktest-uitvoer (scripts/rooktest-render.mjs)
 /rooktest-uitvoer/
+
+# SQL met klantgegevens (eenmalige imports): deze repo is openbaar
+/supabase/prive/

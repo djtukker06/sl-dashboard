@@ -6,7 +6,9 @@ import { korteDatum } from '@/lib/dashboard/tijd';
 import { formatEuro } from '@/lib/format';
 import type { DriveStatus } from '@/lib/drive/types';
 import { BestandenBlok } from '@/components/bestanden/BestandenBlok';
+import type { Rij, Strook } from '@/lib/planning/kern';
 import { NotitiesBlok } from '@/components/notities/NotitiesBlok';
+import { PlanningBlok } from '@/components/planning/PlanningBlok';
 import { ModuleKop } from '@/components/shell/ModuleKop';
 import { ContactActies, LeadActies, OpvolgVelden, VerwijderKnop } from './KlantActies';
 import { TerugNaarLeads } from './TerugNaarLeads';
@@ -18,7 +20,18 @@ import { StatusKiezer } from './StatusKiezer';
 import { TakenBlok } from './TakenBlok';
 
 /** De klantpagina zelf (zonder data ophalen), zodat hij ook los te tonen is. */
-export function KlantInhoud({ data, vandaag, drive }: { data: KlantPagina; vandaag: string; drive: DriveStatus | null }) {
+export function KlantInhoud({
+  data,
+  vandaag,
+  drive,
+  planning = null
+}: {
+  data: KlantPagina;
+  vandaag: string;
+  drive: DriveStatus | null;
+  /** De planning van de projecten van deze klant; null = migratie 0053 is er nog niet. */
+  planning?: { rijen: Rij[]; stroken: Strook[] } | null;
+}) {
   const { klant, notities, projecten, taken, facturen, cijfers, prijsopgaven, opvolging, aangemaakt } = data;
   const lopend = projecten.filter((p) => p.status !== 'afgerond').sort((a, b) => BORD_STATUSSEN.indexOf(b.status) - BORD_STATUSSEN.indexOf(a.status) || opDeadline(a, b));
   const afgerond = projecten.filter((p) => p.status === 'afgerond').sort(opDeadline);
@@ -141,6 +154,8 @@ export function KlantInhoud({ data, vandaag, drive }: { data: KlantPagina; vanda
               )}
             </div>
           </section>
+
+          {planning && planning.stroken.length > 0 && <PlanningBlok planning={planning} projecten={projecten} vandaag={vandaag} />}
 
           <section className="db-kaart" aria-labelledby="kp-taken">
             <header className="db-kaart-kop">

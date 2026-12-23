@@ -22,13 +22,16 @@ export function NieuwProject({
   klant: vasteKlant = null,
   klasse = 'db-knop db-knop-primair',
   label = '+ Project',
-  klantAfgerond = false
+  klantAfgerond = false,
+  onKlaar
 }: {
   klant?: Klant;
   klasse?: string;
   label?: string;
   /** De vaste klant staat op afgerond. */
   klantAfgerond?: boolean;
+  /** Wat er na het maken gebeurt (planning: meteen inplannen); standaard ga je naar de projectpagina. */
+  onKlaar?: (project: Project) => void;
 }) {
   const router = useRouter();
   const { mijnId } = useTeam();
@@ -72,7 +75,11 @@ export function NieuwProject({
         deadline: deadline || null,
         eigenaren
       });
-      router.push(`/projecten/${project.id}`);
+      if (onKlaar) {
+        setBezig(false);
+        setOpen(false);
+        onKlaar(project);
+      } else router.push(`/projecten/${project.id}`);
     } catch (err) {
       setFout(err instanceof Error ? err.message : 'Opslaan mislukt.');
       setBezig(false);

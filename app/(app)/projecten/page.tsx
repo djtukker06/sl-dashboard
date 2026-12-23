@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { vereisTeamlidPagina } from '@/lib/auth/team';
 import { bronVan } from '@/lib/agenda/api';
 import { vandaag as vandaagNL } from '@/lib/agenda/datum';
@@ -33,6 +34,9 @@ export default async function ProjectenPage({ searchParams }: { searchParams: Pr
   return (
     <CrmProviders>
       <CrmKop actief="projecten">
+        <Link className="db-knop" href="/planning">
+          Planning
+        </Link>
         <NieuwProject />
       </CrmKop>
       <div className="kp kp-breed">

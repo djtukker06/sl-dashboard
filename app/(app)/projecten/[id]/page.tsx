@@ -8,6 +8,7 @@ import { isNietIngericht, projectPagina } from '@/lib/crm/repo';
 import { driveStatus } from '@/lib/drive/koppeling';
 import type { DriveStatus } from '@/lib/drive/types';
 import { CrmNietIngericht } from '@/components/crm/CrmKop';
+import { planningVanProjecten } from '@/lib/planning/repo';
 import { CrmProviders } from '@/components/crm/CrmProviders';
 import { ProjectInhoud } from '@/components/crm/ProjectInhoud';
 
@@ -36,6 +37,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
   let data;
   const drive = bestandenStatus(lid);
+  const planning = isUuid(id) ? planningVanProjecten(bronVan(lid), [id]) : null;
   try {
     data = await projectPagina(bronVan(lid), id);
   } catch (e) {
@@ -45,11 +47,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   if (!data) notFound();
   const { project, taken } = data;
   const vandaag = vandaagNL();
-  const driveSt = await drive;
+  const [driveSt, plan] = await Promise.all([drive, planning]);
 
   return (
     <CrmProviders>
-      <ProjectInhoud project={project} taken={taken} vandaag={vandaag} drive={driveSt} nu={new Date().toISOString()} />
+      <ProjectInhoud project={project} taken={taken} vandaag={vandaag} drive={driveSt} planning={plan} nu={new Date().toISOString()} />
     </CrmProviders>
   );
 }

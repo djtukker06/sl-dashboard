@@ -12,6 +12,7 @@ je vanuit elke module terug naar het dashboard.
 | Dashboard | `/` | Jouw eigen "Vandaag": begroeting, snelle acties, jouw dagplanning, taken en week, wat je uitdeelde, je eigen inbox; gedeeld: projecten, facturen, laatste bonnetjes en de Scratchpad |
 | Mail | `/mail` | Al je inboxen onder elkaar (eigen en met het team gedeelde, elk met kleur, naam, teller en mappen), plus "Alle inboxen": lezen, beantwoorden vanaf de juiste inbox, doorsturen, nieuwe mail, mail → taak |
 | Agenda | `/agenda` | Taken op naam (popup: voor wie, deadline, urgentie, klant, project, subtaken) en afspraken in één agenda (week/maand), alleen wat op jouw naam staat; tab Uitgezet voor wat je bij een ander hebt uitgezet |
+| Planning | `/planning` | Strokenplanning: elk project een rij met stroken en mijlpalen over de weken, per project of per persoon, met deadlines, taken, dichte weken en dubbel geboekt; ook als blok op de project- en klantpagina en het dashboard |
 | Klanten & projecten | `/klanten`, `/projecten` | Simpel CRM/PM: klanten (lead/actief/afgerond) met contact, notities, projecten, open taken, facturen en prijsopgaven; projecten als bord of lijst (voorbereiding/bezig/wachten op goedkeuring/afgerond) met klant, deadline, eigenaar(s), taken met voortgang en een notitieveld |
 | Bestanden | `/bestanden` | De gedeelde Google Drive van Studio Levant: bladeren, slepen-uploaden (ook grote bestanden), mappen, hernoemen, prullenbak, zoeken, voorbeeld; een blok "Bestanden" op elke klant- en projectpagina; facturen, prijsopgaven en bonnetjes gaan er automatisch heen (zie "Google Drive") |
 | Boekhouding | `/boekhouding` | Kerncijfers en de keuze tussen **Facturen** (`/facturen`: facturen, prijsopgaven, klanten en PDF's, ongewijzigd) en **Bonnetjes & inkoopfacturen** (`/boekhouding/bonnetjes`), plus de boekhouding zelf: bank & boekingen, btw-aangifte per kwartaal, activa & afschrijvingen, rapporten & jaarrekening (zie `docs/BOEKHOUDING.md`) |
@@ -107,6 +108,7 @@ bestand staat een controletabel (elke regel `ok`) en wie er toegang heeft.
 | `0049_document_editor.sql` | Documenten en sjablonen bewerken: `onderteken_sjablonen` (aangepaste en eigen sjablonen; de originelen staan in de code) en de privé-bucket `documentbeelden` (screenshots, bestandsnaam = SHA-256). RLS aan, alleen de server. Na 0048. Uitvoeren: `supabase/UITVOEREN_0049.sql` |
 | `0051_wachtwoorden_delen.sql` | Wachtwoorden delen: `deel_links` (naam, status, geldigheid, foute pogingen, alleen de hash van het token) en `deel_geheimen` (de in de browser versleutelde inhoud). RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. `deel_openen()` opent in één transactie maximaal één keer; triggers wissen de inhoud bij elke statuswissel, ook voor de service-role. Niet in de back-up. Uitvoeren: `supabase/UITVOEREN_0051.sql` |
 | `0052_scratchpad_mappen.sql` | Scratchpad: `notitie_mappen` (mappen in mappen, icoon, kleur, volgorde, optioneel aan een klant of project), `notitie_tags` en `notitie_tag_links`, en op `notities` de kolommen `map_id`, `kleur` en `links`. Alleen toevoegend: bestaande notities blijven precies zoals ze zijn. RLS: mappen en tags voor het hele team, tags op een privé-notitie alleen voor de maker. Een map verwijderen verwijdert nooit notities (trigger schuift ze door). Uitvoeren: `supabase/UITVOEREN_0052.sql`. De app werkt ook vóór 0052 (dan zonder mappen, tags en kleuren) |
+| `0053_planning.sql` | Strokenplanning: `planning_rijen` (hooguit één per project), `planning_stroken` en `planning_dicht`, met `planning_wijzigen()` (opslaan, rechten van de gebruiker) en `planning_importeren()` (eenmalig, alleen SQL Editor). Alleen toevoegend; RLS: het hele team. Uitvoeren: `supabase/UITVOEREN_0053.sql`. De app werkt ook vóór 0053 (dan zonder planning) |
 | `0023_projectstatus.sql` | projectenbord: status `voorbereiding`/`bezig`/`wachten`/`afgerond` (`gepland` → `voorbereiding`, standaard `voorbereiding`), kolom `status_sinds` met trigger (zet "nu" bij elke statuswijziging; bestaande projecten krijgen hun laatste wijziging), indexen op status + status_sinds en deadline. RLS ongewijzigd |
 
 **Uitvoeren:** Supabase-dashboard → je project → **SQL Editor** → *New query* → plak het hele
@@ -641,6 +643,30 @@ zijn de gegevens weg.
 Aanzetten: voer `supabase/UITVOEREN_0051.sql` uit. Er is geen extra sleutel in Vercel nodig.
 
 Tests: `node scripts/test-delen.mjs` en `node scripts/test-rls.mjs` (0051).
+
+## Planning
+
+`/planning`: strokenplanning van alle projecten (`components/planning/`, `lib/planning/`, migratie 0053).
+
+- **Rijen zijn projecten uit het CRM** (vet de klant of een eigen naam, eronder het project met zijn status). Lopende projecten
+  zonder planning staan onderaan bij "Nog niet ingepland"; teken er een strook en ze staan erin. Een rij
+  zonder project (net geïmporteerd) koppel je met één klik aan een bestaand of nieuw project.
+- **Stroken en mijlpalen**: slepen om te verzetten, aan de randen langer of korter, naar een andere rij, tekenen op
+  een leeg stuk. Op de week, in de maandweergave (of met Alt) op de dag. Gestippeld = voorlopig, ✓ = klaar. Met
+  "Latere stroken meeschuiven" gaat alles erna op die rij mee. "Heel traject" plant alle fases achter elkaar en slaat
+  weken over dat we dicht zijn (`TRAJECTEN` in `lib/planning/kern.ts`).
+- **Per persoon**: wie doet wat, slepen om over te dragen, en "dubbel geboekt" als iemand tegelijk op twee stroken staat.
+- **Ook te zien**: deadline (vlaggetje, rood als de planning erna doorloopt), taken met een datum (stipjes),
+  feestdagen, dichte weken (klik op een weeknummer) en onderaan hoeveel er per week tegelijk loopt.
+- **In het CRM**: blok op de project- en klantpagina, kaart op het dashboard; status en deadline zijn vanuit de planning te wijzigen.
+- **Toetsen**: `s` strook, `v` vandaag, `1`–`4` zoom, `/` zoeken, pijltjes verzetten (Shift: langer/korter), Del, Ctrl/⌘+Z.
+  Onder Weergave: kopiëren voor Excel en afdrukken (de periode die in beeld is).
+
+Opslaan gaat via `planning_wijzigen()`: per handeling alles of niets, met alleen de gewijzigde velden. Een
+bestaande planning overzetten kan met `planning_importeren()` vanuit de SQL Editor; die koppelt alleen als het
+project eenduidig is. Bestanden met klantgegevens horen in `supabase/prive/` (staat in `.gitignore`: deze repo is openbaar).
+
+Tests: `node scripts/test-planning.mjs` en `node scripts/test-rls.mjs` (0053).
 
 ## Scratchpad
 
@@ -1389,6 +1415,7 @@ sinds Klanten & projecten de nieuwe klantpagina (met een link naar de facturen v
 | `/agenda/projecten` | Oud adres: doorverwijzing naar `/projecten` |
 | `/klanten`, `/klanten/<id>` | Klanten (`?tab=leads\|actief\|afgerond`, `?nieuw=1` zet de cursor in "Nieuwe klant") en de klantpagina |
 | `/projecten`, `/projecten/<id>` | Projecten en de projectpagina |
+| `/api/planning` | Strokenplanning: GET alles voor het scherm, POST een reeks wijzigingen (alles of niets) |
 | `/api/notities…` | Scratchpad: notities (lijst, maken, wijzigen, naar prullenbak), `/organisatie` (mappen + tags), `/mappen…`, `/tags…`, `/acties` (één actie op meerdere notities), `/prullenbak`, `/<id>/verwijzingen` en `/<id>/bestanden…` |
 | `/api/klanten`, `/api/klanten/<id>`, `/api/klanten/<id>/notities…` | Klant maken/wijzigen (niet verwijderen; ook `volgendeStap`/`opvolgenOp`, een statuswijziging komt in de tijdlijn) en klantnotities (503 `tabel_ontbreekt` vóór 0022, `kolom_ontbreekt` voor opvolgen vóór 0025) |
 | `/api/dashboard` | Jouw planning voor het dashboard in één verzoek (zelfde gegevens als bij het laden) |

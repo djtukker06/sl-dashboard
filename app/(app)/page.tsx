@@ -10,6 +10,7 @@ import { FacturenWidget } from '@/components/dashboard/FacturenWidget';
 import { PlanningSkelet, PlanningWidgets } from '@/components/dashboard/PlanningWidgets';
 import { OpvolgenWidget } from '@/components/dashboard/OpvolgenWidget';
 import { ProjectenWidget } from '@/components/dashboard/ProjectenWidget';
+import { StrokenWidget } from '@/components/dashboard/StrokenWidget';
 import { TaakKnop } from '@/components/dashboard/TaakKnop';
 import { UitgavenWidget } from '@/components/dashboard/UitgavenWidget';
 import { BonnetjeKnop } from '@/components/uitgaven/BonnetjeKnop';
@@ -87,6 +88,10 @@ export default async function DashboardPage() {
             </Suspense>
             <Suspense fallback={<KaartSkelet label="Projecten" regels={1} className="db-projecten" />}>
               <ProjectenWidget lid={lid} />
+            </Suspense>
+            {/* Strokenplanning: wat er nu loopt en binnenkort begint (migratie 0053; daarvóór niets). */}
+            <Suspense fallback={null}>
+              <StrokenWidget lid={lid} />
             </Suspense>
             {/* Social: eerstvolgende ingeplande posts + aantal concepten (migratie 0041). */}
             <Suspense fallback={<KaartSkelet label="Social" regels={2} className="db-social" />}>
