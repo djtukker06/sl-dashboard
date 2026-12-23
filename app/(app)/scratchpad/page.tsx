@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { vereisTeamlidPagina } from '@/lib/auth/team';
 import { isUuid } from '@/lib/notities/kern';
-import { isScratchpadNietIngericht, notitieOphalen, notitiesLijst } from '@/lib/notities/repo';
+import { blikUit } from '@/lib/notities/ordenen';
+import { isScratchpadNietIngericht, notitieOphalen, notitiesLijst, organisatieOphalen } from '@/lib/notities/repo';
 import { ModuleKop } from '@/components/shell/ModuleKop';
 import { ScratchpadApp, type ScratchpadStart } from '@/components/notities/ScratchpadApp';
 
@@ -14,26 +15,30 @@ export const metadata: Metadata = { title: 'Scratchpad · Studio Levant' };
 // zelf controleren). RLS: gedeelde notities + je eigen privé-notities.
 //   ?n=<id>          opent die notitie
 //   ?nieuw=1         maakt direct een nieuwe notitie (knop op het dashboard)
-//   ?klant=<id>      alleen de notities van die klant; nieuwe notities hangen eraan
+//   ?map=<id>        een map (0052), ?tag=<id> een tag
+//   ?klant=<id>      de notities van die klant; nieuwe notities hangen eraan
 //   ?project=<id>    idem voor een project (en de klant ervan)
+//   ?toon=…          vast, mijn, prive, los (zonder map) of prullenbak
 export default async function ScratchpadPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const lid = await vereisTeamlidPagina('/scratchpad');
   const ruw = await searchParams;
   const sp: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(ruw)) sp[k] = Array.isArray(v) ? v[0] : v;
 
-  const klantId = isUuid(sp.klant) ? sp.klant : null;
-  const projectId = isUuid(sp.project) ? sp.project : null;
+  const blik = blikUit({ get: (naam) => sp[naam] ?? null });
+  const klantId = blik.soort === 'klant' ? blik.id : null;
+  const projectId = blik.soort === 'project' ? blik.id : null;
   const gevraagd = isUuid(sp.n) ? sp.n : null;
 
   let start: ScratchpadStart;
   try {
-    const [lijst, notitie, context] = await Promise.all([
-      notitiesLijst(lid.sb, { mijnId: lid.userId, klantId, projectId }),
+    const [lijst, organisatie, notitie, context] = await Promise.all([
+      notitiesLijst(lid.sb, { mijnId: lid.userId }),
+      organisatieOphalen(lid.sb),
       gevraagd ? notitieOphalen(lid.sb, gevraagd) : Promise.resolve(null),
       contextVan(lid.sb, klantId, projectId)
     ]);
-    start = { lijst, notitie, nietGevonden: Boolean(gevraagd && !notitie), nieuw: sp.nieuw === '1', context };
+    start = { lijst, notitie, nietGevonden: Boolean(gevraagd && !notitie), nieuw: sp.nieuw === '1', organisatie, blik, context };
   } catch (e) {
     if (!isScratchpadNietIngericht(e)) throw e;
     return (

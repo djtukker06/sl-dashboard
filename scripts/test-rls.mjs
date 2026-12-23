@@ -2115,8 +2115,99 @@ async function scenarioE() {
   // Een account verwijderen blijft kunnen (maker wordt leeg).
   check((await db.query("select count(*)::int as n from public.deel_links where aangemaakt_door = $1", [U.daniel])).rows[0].n > 0, "E: delen: maker vastgelegd");
 
+  // 0052: Scratchpad met mappen, tags en kleuren. Bestaande notities blijven ongewijzigd, een map
+  // verwijderen verwijdert geen notities, en ordenen telt niet als bewerken.
+  await db.query("insert into public.notities (titel, inhoud_tekst, prive, created_by, updated_by, updated_at) values ('Oud gedeeld', 'a', false, $1, $1, '2026-01-01'), ('Oud privé', 'b', true, $1, $1, '2026-01-02')", [U.daniel]);
+  const AFDRUK = "select count(*)::int as n, md5(string_agg(id::text || titel || inhoud::text || inhoud_tekst || prive || vastgepind || coalesce(client_id::text, '') || coalesce(created_by::text, '') || coalesce(updated_by::text, '') || created_at || updated_at || coalesce(verwijderd_op::text, ''), '|' order by id)) as h from public.notities";
+  const vooraf = (await db.query(AFDRUK)).rows[0];
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0052.sql"), "UITVOEREN_0052.sql"), "E: UITVOEREN_0052 (1e keer)");
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0052.sql"), "UITVOEREN_0052.sql (2x)"), "E: UITVOEREN_0052 (2e keer)");
+  const achteraf = (await db.query(AFDRUK)).rows[0];
+  check(vooraf.n > 0 && JSON.stringify(vooraf) === JSON.stringify(achteraf), "E: 0052 laat elke bestaande notitie precies zoals hij was", JSON.stringify([vooraf, achteraf]));
+  const mapId = async (naam, ouder = null) => (await db.query("insert into public.notitie_mappen (naam, ouder_id, created_by) values ($1, $2, $3) returning id", [naam, ouder, U.daniel])).rows[0].id;
+  const F = { a: await mapId("Klanten") };
+  F.b = await mapId("Bakkerij", F.a);
+  F.c = await mapId("Teksten", F.b);
+  const TG = (await db.query("insert into public.notitie_tags (naam, kleur, created_by) values ('Website', 'blauw', $1) returning id", [U.daniel])).rows[0].id;
+  const oud = Object.fromEntries((await db.query("select titel, id from public.notities where titel in ('Oud gedeeld', 'Oud privé')")).rows.map((r) => [r.titel, r.id]));
+  await db.query("update public.notities set map_id = $1 where id = any($2)", [F.b, Object.values(oud)]);
+  await db.query("insert into public.notitie_tag_links (notitie_id, tag_id) select unnest($1::uuid[]), $2", [Object.values(oud), TG]);
+  for (const wie of ["anon", "indringer", "oudlid", "onbevestigd"]) {
+    for (const t of ["notitie_mappen", "notitie_tags", "notitie_tag_links"]) {
+      const r = await als(db, wie, `select * from public.${t}`);
+      check(leeg(r), `E: ${wie} ziet niets in ${t}`, uitleg(r));
+      const d = await als(db, wie, `delete from public.${t}`);
+      check(nietsGeraakt(d), `E: ${wie} verwijdert niets uit ${t}`, uitleg(d));
+    }
+    const m = await als(db, wie, "insert into public.notitie_mappen (naam) values ('x')");
+    check(!m.ok, `E: ${wie} maakt geen map`, uitleg(m));
+    const t = await als(db, wie, "insert into public.notitie_tags (naam) values ('x')");
+    check(!t.ok, `E: ${wie} maakt geen tag`, uitleg(t));
+  }
+  const mMap = await alsMetAal(db, "mark", "aal1", "insert into public.notitie_mappen (naam, kleur) values ('Van Mark', 'groen') returning created_by");
+  check(mMap.ok && mMap.rows[0].created_by === U.mark, "E: teamlid maakt een map", uitleg(mMap));
+  const mMapNamens = await alsMetAal(db, "mark", "aal1", "insert into public.notitie_mappen (naam, created_by) values ('x', $1)", [U.daniel]);
+  check(!mMapNamens.ok, "E: geen map op naam van een ander", uitleg(mMapNamens));
+  const mHernoem = await alsMetAal(db, "mark", "aal1", "update public.notitie_mappen set naam = 'Klanten!', created_by = $2 where id = $1 returning created_by", [F.a, U.mark]);
+  check(mHernoem.ok && mHernoem.rows[0]?.created_by === U.daniel, "E: mappen zijn van het team; de maker staat vast", uitleg(mHernoem));
+  for (const [wat, sql, waarden] of [
+    ["map in zichzelf", "update public.notitie_mappen set ouder_id = id where id = $1", [F.a]],
+    ["map in zijn eigen submap", "update public.notitie_mappen set ouder_id = $2 where id = $1", [F.a, F.c]],
+    ["onbekende kleur", "update public.notitie_mappen set kleur = 'wit' where id = $1", [F.a]],
+    ["lege naam", "update public.notitie_mappen set naam = '  ' where id = $1", [F.a]],
+    ["onbekende notitiekleur", "update public.notities set kleur = 'wit' where id = $1", [oud["Oud gedeeld"]]],
+    ["dubbele tagnaam (hoofdletters)", "insert into public.notitie_tags (naam) values (' WEBSITE ')", []],
+  ]) {
+    const r = await alsMetAal(db, "daniel", "aal1", sql, waarden);
+    check(!r.ok, `E: geweigerd: ${wat}`, uitleg(r));
+  }
+  let diep = F.c;
+  for (const x of ["4", "5", "6"]) diep = await mapId(x, diep);
+  const zeven = await alsMetAal(db, "daniel", "aal1", "insert into public.notitie_mappen (naam, ouder_id) values ('7', $1)", [diep]);
+  check(!zeven.ok, "E: mappen maximaal 6 diep", uitleg(zeven));
+  const los7 = await mapId("Los");
+  const teHoog = await alsMetAal(db, "daniel", "aal1", "update public.notitie_mappen set ouder_id = $2 where id = $1", [F.a, los7]);
+  check(!teHoog.ok, "E: ook een hele tak verplaatsen blijft binnen 6 diep", uitleg(teHoog));
+
+  // Tags op een privé-notitie: alleen de maker ziet en legt ze.
+  const mLinks = await alsMetAal(db, "mark", "aal1", "select notitie_id from public.notitie_tag_links");
+  check(mLinks.ok && mLinks.rows.length === 1 && mLinks.rows[0].notitie_id === oud["Oud gedeeld"], "E: Mark ziet geen tags van de privé-notitie van Daniel", uitleg(mLinks));
+  const mTag = await alsMetAal(db, "mark", "aal1", "insert into public.notitie_tag_links (notitie_id, tag_id) values ($1, $2) on conflict do nothing", [oud["Oud privé"], TG]);
+  check(!mTag.ok, "E: Mark tagt de privé-notitie van Daniel niet", uitleg(mTag));
+  const mWeg = await alsMetAal(db, "mark", "aal1", "delete from public.notitie_tag_links where notitie_id = $1", [oud["Oud privé"]]);
+  check(nietsGeraakt(mWeg), "E: Mark haalt daar ook geen tags weg", uitleg(mWeg));
+  const mPlaats = await alsMetAal(db, "mark", "aal1", "update public.notities set map_id = $2 where id = $1", [oud["Oud privé"], F.a]);
+  check(nietsGeraakt(mPlaats), "E: Mark verplaatst de privé-notitie van Daniel niet", uitleg(mPlaats));
+
+  // Ordenen is niet bewerken.
+  const orde = await alsMetAal(db, "mark", "aal1", "update public.notities set map_id = $2, kleur = 'rood', vastgepind = true where id = $1 returning updated_by, updated_at = '2026-01-01'::timestamptz as gelijk", [oud["Oud gedeeld"], F.a]);
+  check(orde.ok && orde.rows[0]?.updated_by === U.daniel && orde.rows[0].gelijk === true, "E: ordenen laat 'laatst bewerkt' staan", orde.ok ? JSON.stringify(orde.rows) : uitleg(orde));
+  const echt = await alsMetAal(db, "mark", "aal1", "update public.notities set titel = 'Nieuw' where id = $1 returning updated_by, updated_at > now() - interval '1 hour' as vers", [oud["Oud gedeeld"]]);
+  check(echt.ok && echt.rows[0]?.updated_by === U.mark && echt.rows[0].vers === true, "E: de titel wijzigen telt wel als bewerken", echt.ok ? JSON.stringify(echt.rows) : uitleg(echt));
+
+  // Mark verwijdert de map: alles (ook de privé-notitie die hij niet ziet) schuift door naar boven.
+  const weg0052 = await alsMetAal(
+    db,
+    "mark",
+    "aal1",
+    `with w as (delete from public.notitie_mappen where id = $1 returning id) select count(*)::int as n from w`,
+    [F.b],
+  );
+  check(weg0052.ok && weg0052.rows[0].n === 1, "E: teamlid verwijdert een map", uitleg(weg0052));
+  const alleenN = (await db.query("select count(*)::int as n from public.notities")).rows[0].n;
+  await db.exec(`select set_config('request.jwt.claims', '{"sub": "${U.mark}"}', false)`);
+  await db.query("delete from public.notitie_mappen where id = $1", [F.b]);
+  await db.exec("select set_config('request.jwt.claims', '', false)");
+  const na0052 = await db.query("select map_id, updated_by from public.notities where id = any($1)", [Object.values(oud)]);
+  check(na0052.rows.length === 2 && na0052.rows.every((r) => r.map_id === F.a && r.updated_by === U.daniel), "E: map weg → notities (ook privé) in de map erboven, niet 'bewerkt'", JSON.stringify(na0052.rows));
+  check((await db.query("select ouder_id from public.notitie_mappen where id = $1", [F.c])).rows[0]?.ouder_id === F.a, "E: map weg → submap schuift door");
+  check((await db.query("select count(*)::int as n from public.notities")).rows[0].n === alleenN, "E: map verwijderen verwijdert geen enkele notitie");
+  // Back-up terugzetten (zonder ingelogde gebruiker): alles tegelijk weg kan, notities blijven.
+  await db.exec("delete from public.notitie_mappen; delete from public.notitie_tags");
+  check((await db.query("select count(*)::int as n from public.notities where map_id is null")).rows[0].n === alleenN, "E: alle mappen en tags weg → alle notities er nog");
+
   await db.close();
-  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign, delen: UITVOEREN_0028–0032, 0035, 0041, 0048–0049, 0051): ok");
+  if (fouten === fouten0) console.log("  scenario E (gebruikersbeheer, agenda-links, boekhoudrechten, scratchpad, Google Agenda, social, E-sign, delen: UITVOEREN_0028–0032, 0035, 0041, 0048–0049, 0051–0052): ok");
 }
 
 await scenarioA();

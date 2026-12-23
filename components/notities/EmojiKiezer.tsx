@@ -17,11 +17,14 @@ const EMOJIS = [
 export function EmojiKiezer({
   waarde,
   onKies,
-  uitgeschakeld = false
+  uitgeschakeld = false,
+  leeg
 }: {
   waarde: string | null;
   onKies: (e: string | null) => void;
   uitgeschakeld?: boolean;
+  /** Wat er staat zonder icoon (standaard: "☺ Icoon"). */
+  leeg?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [eigen, setEigen] = useState('');
@@ -56,14 +59,14 @@ export function EmojiKiezer({
     <div className="sp-emoji" ref={doos}>
       <button
         type="button"
-        className={waarde ? 'sp-emoji-knop' : 'sp-meta-knop sp-emoji-leeg'}
+        className={waarde || leeg ? 'sp-emoji-knop' : 'sp-meta-knop sp-emoji-leeg'}
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={uitgeschakeld}
         onClick={() => setOpen((o) => !o)}
         title={waarde ? 'Icoon wijzigen' : 'Icoon toevoegen'}
       >
-        {waarde ?? (
+        {waarde ?? leeg ?? (
           <>
             <span aria-hidden="true">☺</span> Icoon
           </>

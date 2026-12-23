@@ -4,6 +4,7 @@ import { relatief } from '@/lib/dashboard/tijd';
 import { weergaveTitel, type NotitieSamenvatting } from '@/lib/notities/kern';
 import { isScratchpadNietIngericht, notitiesLijst } from '@/lib/notities/repo';
 import { DocIcoon } from '@/components/notities/DocIcoon';
+import { KortLabels } from '@/components/notities/KortLabels';
 import { Kaart, KaartMelding } from './Kaart';
 import { OpnieuwKnop } from './OpnieuwKnop';
 
@@ -59,6 +60,7 @@ export async function ScratchpadWidget({ lid }: { lid: Teamlid }) {
                 {(n.fragment || n.klant || n.project) && (
                   <span className="sp-kort-fragment">{[n.project?.naam ?? n.klant?.naam, n.fragment].filter(Boolean).join(' · ')}</span>
                 )}
+                <KortLabels n={n} />
               </span>
               <span className="sp-kort-meta">
                 {n.vastgepind ? '📌 ' : ''}

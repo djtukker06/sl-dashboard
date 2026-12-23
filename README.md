@@ -106,6 +106,7 @@ bestand staat een controletabel (elke regel `ok`) en wie er toegang heeft.
 | `0048_ondertekenen.sql` | E-sign: `onderteken_documenten`, `onderteken_toegang` (link en code, gehasht/versleuteld) en `onderteken_gebeurtenissen` (logboek, alleen toevoegen), plus de privé-bucket `ondertekend`. RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. Triggers leggen een verstuurde tekst en een ondertekend document vast, ook voor de service-role. Uitvoeren: `supabase/UITVOEREN_0048.sql` |
 | `0049_document_editor.sql` | Documenten en sjablonen bewerken: `onderteken_sjablonen` (aangepaste en eigen sjablonen; de originelen staan in de code) en de privé-bucket `documentbeelden` (screenshots, bestandsnaam = SHA-256). RLS aan, alleen de server. Na 0048. Uitvoeren: `supabase/UITVOEREN_0049.sql` |
 | `0051_wachtwoorden_delen.sql` | Wachtwoorden delen: `deel_links` (naam, status, geldigheid, foute pogingen, alleen de hash van het token) en `deel_geheimen` (de in de browser versleutelde inhoud). RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. `deel_openen()` opent in één transactie maximaal één keer; triggers wissen de inhoud bij elke statuswissel, ook voor de service-role. Niet in de back-up. Uitvoeren: `supabase/UITVOEREN_0051.sql` |
+| `0052_scratchpad_mappen.sql` | Scratchpad: `notitie_mappen` (mappen in mappen, icoon, kleur, volgorde, optioneel aan een klant of project), `notitie_tags` en `notitie_tag_links`, en op `notities` de kolommen `map_id`, `kleur` en `links`. Alleen toevoegend: bestaande notities blijven precies zoals ze zijn. RLS: mappen en tags voor het hele team, tags op een privé-notitie alleen voor de maker. Een map verwijderen verwijdert nooit notities (trigger schuift ze door). Uitvoeren: `supabase/UITVOEREN_0052.sql`. De app werkt ook vóór 0052 (dan zonder mappen, tags en kleuren) |
 | `0023_projectstatus.sql` | projectenbord: status `voorbereiding`/`bezig`/`wachten`/`afgerond` (`gepland` → `voorbereiding`, standaard `voorbereiding`), kolom `status_sinds` met trigger (zet "nu" bij elke statuswijziging; bestaande projecten krijgen hun laatste wijziging), indexen op status + status_sinds en deadline. RLS ongewijzigd |
 
 **Uitvoeren:** Supabase-dashboard → je project → **SQL Editor** → *New query* → plak het hele
@@ -640,6 +641,29 @@ zijn de gegevens weg.
 Aanzetten: voer `supabase/UITVOEREN_0051.sql` uit. Er is geen extra sleutel in Vercel nodig.
 
 Tests: `node scripts/test-delen.mjs` en `node scripts/test-rls.mjs` (0051).
+
+## Scratchpad
+
+`/scratchpad`: notities van het team, geordend zoals in Notion (`components/notities/`, `lib/notities/`).
+
+- **Zijbalk.** Vaste weergaven (alle, vastgepind, van mij, privé), de mappenboom met de notities erin,
+  "Zonder map", tags, klanten met notities en de prullenbak. Slepen: een notitie op een map of tag,
+  een map in, boven of onder een andere map. Alles kan ook via rechtsklik of `···`.
+- **Mappen** (max. 6 diep) hebben een icoon en kleur en kunnen aan een klant of project hangen. Dan
+  krijgt een nieuwe notitie in die map de koppeling mee, en komt een notitie die je op de klant- of
+  projectpagina maakt vanzelf in die map. Mappen en tags ziet het hele team; een privé-notitie in een
+  map blijft alleen voor de maker zichtbaar.
+- **Overzicht** als kaarten, lijst of bord, te groeperen per tag, map of klant, te filteren op tags en
+  te sorteren. Met de vinkjes verplaats, tag, kleur of verwijder je er meer tegelijk.
+- **Notitie.** `/` voor blokken (o.a. uitgelicht, uitklapblok, tabel), `[[` om naar een andere notitie te
+  verwijzen (onderaan die notitie staat dan "Genoemd in"), tekstkleur en markering bij een selectie,
+  sjablonen in een lege notitie, en van een notitie of geselecteerde tekst een taak maken.
+- **Zoeken** met Ctrl/⌘+K of `/`: titels, volledige tekst, mappen en tags. Alt+N: nieuwe notitie.
+- **Niets raakt kwijt.** Verwijderen is naar de prullenbak (blijft daar tot je terugzet); een map
+  verwijderen schuift de inhoud door naar de map erboven. Ordenen telt niet als bewerken en botst
+  dus nooit met iemand die in de notitie typt.
+
+Tests: `node scripts/test-notities.mjs` en `node scripts/test-rls.mjs` (0031, 0032 en 0052).
 
 ## Klanten & projecten
 
@@ -1365,6 +1389,7 @@ sinds Klanten & projecten de nieuwe klantpagina (met een link naar de facturen v
 | `/agenda/projecten` | Oud adres: doorverwijzing naar `/projecten` |
 | `/klanten`, `/klanten/<id>` | Klanten (`?tab=leads\|actief\|afgerond`, `?nieuw=1` zet de cursor in "Nieuwe klant") en de klantpagina |
 | `/projecten`, `/projecten/<id>` | Projecten en de projectpagina |
+| `/api/notities…` | Scratchpad: notities (lijst, maken, wijzigen, naar prullenbak), `/organisatie` (mappen + tags), `/mappen…`, `/tags…`, `/acties` (één actie op meerdere notities), `/prullenbak`, `/<id>/verwijzingen` en `/<id>/bestanden…` |
 | `/api/klanten`, `/api/klanten/<id>`, `/api/klanten/<id>/notities…` | Klant maken/wijzigen (niet verwijderen; ook `volgendeStap`/`opvolgenOp`, een statuswijziging komt in de tijdlijn) en klantnotities (503 `tabel_ontbreekt` vóór 0022, `kolom_ontbreekt` voor opvolgen vóór 0025) |
 | `/api/dashboard` | Jouw planning voor het dashboard in één verzoek (zelfde gegevens als bij het laden) |
 | `/api/agenda`, `/api/taken…` (incl. `?filter=uitgezet`, `/[id]/subtaken…`), `/api/afspraken…` | Agenda-API; alleen jouw taken/afspraken (geen parameter voor die van een ander) (503 `tabel_ontbreekt` vóór de SQL, 403 als je iets van een ander wilt wijzigen) |
