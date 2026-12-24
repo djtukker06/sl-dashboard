@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isUuid, vereisTeamlidPagina } from '@/lib/auth/team';
 import { TekenFout } from '@/lib/ondertekenen/fout';
-import { documentDetail, klantKeuzes } from '@/lib/ondertekenen/repo';
+import { bestaandDocument } from '@/lib/ondertekenen/start';
 import { DocumentEditor } from '@/components/ondertekenen/editor/DocumentEditor';
 import { NietIngericht } from '@/components/ondertekenen/NietIngericht';
 
@@ -13,29 +13,14 @@ export default async function BewerkenPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const lid = await vereisTeamlidPagina(`/documenten/${id}/bewerken`);
   if (!isUuid(id)) notFound();
-  let doc, klanten;
+  let doc;
   try {
-    [doc, klanten] = await Promise.all([documentDetail(lid, id), klantKeuzes(lid)]);
+    doc = await bestaandDocument(lid, id);
   } catch (e) {
     if (e instanceof TekenFout && e.code === 'niet_ingericht') return <NietIngericht />;
     if (e instanceof TekenFout && e.status === 404) notFound();
     throw e;
   }
-  if (doc.status !== 'concept') redirect(`/documenten/${id}`);
-  const { titel, koptekst, doc: tekst } = doc.inhoud;
-  return (
-    <DocumentEditor
-      bron={{
-        soort: 'document',
-        id: doc.id,
-        updatedAt: doc.updatedAt,
-        sjabloon: doc.sjabloon,
-        opzet: { titel, koptekst, doc: tekst },
-        velden: doc.velden,
-        klantId: doc.klant?.id ?? '',
-        klanten,
-        sjablonen: []
-      }}
-    />
-  );
+  if (doc.detail.status !== 'concept') redirect(`/documenten/${id}`);
+  return <DocumentEditor bron={doc.start} />;
 }

@@ -9,14 +9,16 @@ export class TekenApiFout extends Error {
   }
 }
 
-export async function tekenApi<T = { ok: true }>(url: string, methode: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
+/** `doorgaan`: ook afmaken als de pagina intussen sluit. */
+export async function tekenApi<T = { ok: true }>(url: string, methode: 'POST' | 'PATCH' | 'DELETE', body?: unknown, doorgaan = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
       method: methode,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      cache: 'no-store'
+      cache: 'no-store',
+      keepalive: doorgaan
     });
   } catch {
     throw new TekenApiFout('Geen verbinding. Controleer je internet en probeer het opnieuw.', 'verbinding');

@@ -179,7 +179,7 @@ export function documentHtml(inhoud: Inhoud, o: WeergaveOpties): string {
 // editor), zodat de smalle weergave volgt uit de breedte van het papier, niet van het scherm.
 // --rand is de binnenmarge van het blad; in de PDF is die 0 (daar doet @page de marges).
 export const DOCUMENT_CSS = `
-.ok-blad { --rand: 22mm; position: relative; counter-reset: kop1 kop2; width: 100%; max-width: 210mm; margin: 0 auto; padding: 24mm var(--rand); background: #fff; font-family: 'Manrope', system-ui, sans-serif; color: #1f1f1f; font-size: 10pt; line-height: 1.65; text-align: left; overflow-wrap: break-word; hyphens: manual; font-variant-numeric: lining-nums; }
+.ok-blad { --rand: 22mm; position: relative; counter-reset: kop1 kop2; width: 100%; max-width: 210mm; margin: 0 auto; padding: 24mm var(--rand); background: #fff; font-family: 'Manrope', system-ui, sans-serif; color: #1f1f1f; font-size: 10pt; line-height: 1.65; text-align: left; overflow-wrap: break-word; hyphens: manual; font-variant-numeric: lining-nums; font-feature-settings: normal; }
 .ok-blad * { box-sizing: border-box; }
 .ok-blad :where(h1, h2, h3, p, ul, ol, dl, dd, figure, blockquote, table) { margin: 0; padding: 0; }
 .ok-blad p { margin-bottom: .9em; orphans: 2; widows: 2; }

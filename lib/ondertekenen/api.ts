@@ -2,6 +2,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { herkomstWeigering, isUuid, teamlidRoute, type Teamlid } from '@/lib/auth/team';
 import { eigenHerkomst, isWijzigend } from '@/lib/auth/herkomst';
+import { DriveFout } from '@/lib/drive/kern';
 import { logFout } from '@/lib/log';
 import { TekenFout } from './fout';
 import type { VerstuurInvoer } from './repo';
@@ -16,6 +17,7 @@ export const json = (data: unknown, status = 200) => NextResponse.json(data, { s
 
 function foutAntwoord(e: unknown) {
   if (e instanceof TekenFout) return json({ error: e.message, code: e.code, ...(e.velden ? { velden: e.velden } : {}) }, e.status);
+  if (e instanceof DriveFout) return json({ error: e.message, code: e.code }, e.status);
   logFout('[ondertekenen]', e);
   return json({ error: 'Er ging iets mis. Probeer het opnieuw.', code: 'fout' }, 500);
 }

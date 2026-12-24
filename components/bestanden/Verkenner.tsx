@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Persoon } from '@/components/team/Persoon';
 import type { DriveItem, DriveStatus, MapInhoud } from '@/lib/drive/types';
@@ -47,6 +48,7 @@ function zetWeergave(w: Weergave) {
 }
 
 export function Verkenner({ start, status, compact = false }: { start: VerkennerStart; status: DriveStatus; compact?: boolean }) {
+  const router = useRouter();
   const [inhoud, setInhoud] = useState<MapInhoud | null>(null);
   const [geenMap, setGeenMap] = useState(false);
   const [laden, setLaden] = useState(true);
@@ -155,7 +157,15 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
     if (eersteKeer) await laad();
   }
 
+  /** Gemaakt met de editor: een klik opent hem weer daarin. Vanuit een klant of project kom je daar ook weer terug. */
+  const documentUrl = (id: string) => `/bestanden/document/${id}${compact && doelVoorStart ? `?${new URLSearchParams(doelVoorStart)}` : ''}`;
+  const nieuwDocument = uploadDoel ? `/bestanden/document/nieuw?${new URLSearchParams(uploadDoel)}` : null;
+
   function open(item: DriveItem) {
+    if (item.document?.bewerkbaar) {
+      router.push(documentUrl(item.document.id));
+      return;
+    }
     if (item.map) {
       if (compact) window.location.assign(`/bestanden?map=${encodeURIComponent(item.id)}`);
       else {
@@ -271,6 +281,9 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
             <button type="button" className="db-knop" disabled={!inhoud || inZoek} onClick={() => setNieuweMap(true)}>
               <BsIcoon naam="nieuwemap" grootte={16} /> Nieuwe map
             </button>
+            <button type="button" className="db-knop" disabled={!nieuwDocument || inZoek} onClick={() => router.push(nieuwDocument!)}>
+              <BsIcoon naam="nieuwdoc" grootte={16} /> Nieuw document
+            </button>
             <button type="button" className="db-knop db-knop-primair" disabled={!uploadDoel || inZoek} onClick={() => bestandKiezer.current?.click()}>
               <BsIcoon naam="upload" grootte={16} /> Uploaden
             </button>
@@ -285,6 +298,9 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
               Map openen →
             </Link>
           )}
+          <button type="button" className="db-knop" disabled={!nieuwDocument || laden} onClick={() => router.push(nieuwDocument!)}>
+            <BsIcoon naam="nieuwdoc" grootte={16} /> Nieuw document
+          </button>
           <button type="button" className="db-knop" disabled={!uploadDoel || laden} onClick={() => bestandKiezer.current?.click()}>
             <BsIcoon naam="upload" grootte={16} /> Uploaden
           </button>
@@ -345,7 +361,7 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
         <p className="kp-leeg">Zoeken…</p>
       ) : lijst.length === 0 ? (
         <div className="bs-leeg">
-          <p className="kp-leeg">{inZoek ? 'Niets gevonden.' : 'Deze map is leeg. Sleep bestanden hierheen of klik op Uploaden.'}</p>
+          <p className="kp-leeg">{inZoek ? 'Niets gevonden.' : 'Deze map is leeg. Sleep bestanden hierheen, klik op Uploaden of maak een nieuw document.'}</p>
         </div>
       ) : weergave === 'raster' && !compact ? (
         <ul className="bs-raster">
@@ -362,7 +378,7 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
                 </span>
                 <span className="bs-kaartje-naam">{it.naam}</span>
               </button>
-              <Acties item={it} beschermd={beschermd.has(it.id)} onHernoem={setHernoem} onWeg={setWeg} />
+              <Acties item={it} beschermd={beschermd.has(it.id)} onHernoem={setHernoem} onWeg={setWeg} onBekijk={setVoorbeeld} />
             </li>
           ))}
         </ul>
@@ -389,8 +405,9 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
               <tr key={it.id}>
                 <td className="bs-kol-naam">
                   <button type="button" className="bs-naam" onClick={() => open(it)} title={it.naam}>
-                    <BsIcoon naam={soortVan(it.mime, it.naam)} className={`bs-type is-${soortVan(it.mime, it.naam)}`} />
+                    <BsIcoon naam={it.document ? 'document' : soortVan(it.mime, it.naam)} className={`bs-type is-${it.document ? 'document' : soortVan(it.mime, it.naam)}`} />
                     <span className="bs-naam-tekst">{it.naam}</span>
+                    {it.document?.bewerkbaar && <span className="bs-bewerkbaar">Bewerken</span>}
                   </button>
                   {it.door && (
                     <span className="bs-door">
@@ -401,7 +418,7 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
                 {!compact && <td className="bs-kol-grootte">{it.map ? '—' : grootteTekst(it.grootte)}</td>}
                 <td className="bs-kol-datum">{gewijzigdTekst(it.gewijzigd)}</td>
                 <td className="bs-kol-acties">
-                  <Acties item={it} beschermd={beschermd.has(it.id)} onHernoem={setHernoem} onWeg={setWeg} compact={compact} />
+                  <Acties item={it} beschermd={beschermd.has(it.id)} onHernoem={setHernoem} onWeg={setWeg} onBekijk={setVoorbeeld} compact={compact} />
                 </td>
               </tr>
             ))}
@@ -439,7 +456,7 @@ export function Verkenner({ start, status, compact = false }: { start: Verkenner
           onAnnuleer={() => setHernoem(null)}
           onOk={async (naam) => {
             const { item } = await driveApi<{ item: DriveItem }>(`/api/drive/bestanden/${encodeURIComponent(hernoem.id)}`, 'PATCH', { naam });
-            const vervang = (l: DriveItem[]) => l.map((x) => (x.id === item.id ? item : x)).sort(sorteer);
+            const vervang = (l: DriveItem[]) => l.map((x) => (x.id === item.id ? { ...item, document: x.document } : x)).sort(sorteer);
             setInhoud((i) => (i ? { ...i, items: vervang(i.items) } : i));
             setResultaten((r) => (r ? vervang(r) : r));
             setHernoem(null);
@@ -477,16 +494,23 @@ function Acties({
   beschermd,
   onHernoem,
   onWeg,
+  onBekijk,
   compact = false
 }: {
   item: DriveItem;
   beschermd: boolean;
   onHernoem: (i: DriveItem) => void;
   onWeg: (i: DriveItem) => void;
+  onBekijk: (i: DriveItem) => void;
   compact?: boolean;
 }) {
   return (
     <span className="bs-acties">
+      {item.document && (
+        <button type="button" className="bs-icoonknop" title="PDF bekijken" aria-label={`${item.naam} bekijken`} onClick={() => onBekijk(item)}>
+          <BsIcoon naam="oog" grootte={16} />
+        </button>
+      )}
       {!item.map && (
         <a className="bs-icoonknop" href={inhoudUrl(item.id, true)} download title="Downloaden" aria-label={`${item.naam} downloaden`}>
           <BsIcoon naam="download" grootte={16} />

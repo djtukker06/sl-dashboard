@@ -199,3 +199,6 @@ export interface KlantKeuze {
   email: string;
   website: string;
 }
+
+/** Waar in Bestanden een nieuw document komt: een map, of de map van een klant of project. */
+export type Plek = { map: string } | { klant: string } | { project: string };

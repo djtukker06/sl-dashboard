@@ -17,7 +17,8 @@ const DOC = 'onderteken_documenten';
 const TOEGANG = 'onderteken_toegang';
 const LOG = 'onderteken_gebeurtenissen';
 const SJABLOON = 'onderteken_sjablonen';
-export const TABEL = { DOC, TOEGANG, LOG, SJABLOON } as const;
+const BESTAND = 'document_bestanden';
+export const TABEL = { DOC, TOEGANG, LOG, SJABLOON, BESTAND } as const;
 
 export interface DocRij {
   id: string;

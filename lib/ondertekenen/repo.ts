@@ -62,10 +62,17 @@ function naarRegel(r: RegelRij, nu: number): DocumentRegel {
 }
 
 export async function documentenLijst(lid: Teamlid): Promise<DocumentRegel[]> {
-  const { data, error } = await db(lid).from(TABEL.DOC).select(REGEL).order('aangemaakt_op', { ascending: false }).limit(1000);
+  const sb = db(lid);
+  const [{ data, error }, inDrive] = await Promise.all([
+    sb.from(TABEL.DOC).select(REGEL).order('aangemaakt_op', { ascending: false }).limit(1000),
+    // Vóór migratie 0054 bestaat deze tabel niet; dan staat er ook niets in Bestanden.
+    sb.from(TABEL.BESTAND).select('document_id').not('drive_file_id', 'is', null).limit(10_000)
+  ]);
   if (error) throw dbFout(error);
+  // Gemaakt in Bestanden: daar te vinden. Hier pas als het ter ondertekening is verstuurd.
+  const bestanden = new Set(((inDrive.data ?? []) as { document_id: string }[]).map((r) => r.document_id));
   const nu = Date.now();
-  return ((data ?? []) as unknown as RegelRij[]).map((r) => naarRegel(r, nu));
+  return ((data ?? []) as unknown as RegelRij[]).filter((r) => r.status !== 'concept' || !bestanden.has(r.id)).map((r) => naarRegel(r, nu));
 }
 
 async function haal(lid: Teamlid, id: string): Promise<DocRij> {
