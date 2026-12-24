@@ -9,7 +9,9 @@ export interface EditorOmgeving {
   /** Springt naar het invoerveld in het zijpaneel. */
   kiesVeld: (id: string) => void;
   meld: (tekst: string) => void;
+  /** Op welke pagina elke hoofdkop staat, voor de inhoudsopgave. */
+  paginas: readonly number[];
 }
 
-export const Omgeving = createContext<EditorOmgeving>({ waarde: () => '', kiesVeld: () => {}, meld: () => {} });
+export const Omgeving = createContext<EditorOmgeving>({ waarde: () => '', kiesVeld: () => {}, meld: () => {}, paginas: [] });
 export const useOmgeving = (): EditorOmgeving => useContext(Omgeving);

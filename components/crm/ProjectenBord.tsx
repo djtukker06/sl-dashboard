@@ -20,6 +20,7 @@ import {
 } from '@/lib/crm/projectstatus';
 import { useToast } from '@/components/agenda/Toast';
 import { useTeam } from '@/components/team/TeamProvider';
+import { Kies } from '@/components/Kies';
 import { DeadlineBadge, Eigenaren } from './ProjectRegels';
 import { Voortgang } from './StatusPil';
 
@@ -211,7 +212,7 @@ export function ProjectenBord({
             ))}
           </div>
           {klanten.length > 0 && (
-            <select className="ag-veld pb-select" aria-label="Filter op klant" value={klant} onChange={(e) => setKlant(e.target.value)}>
+            <Kies className="ag-veld pb-select" aria-label="Filter op klant" value={klant} onChange={(e) => setKlant(e.target.value)}>
               <option value="">Alle klanten</option>
               {klanten.map(([id, naam]) => (
                 <option key={id} value={id}>
@@ -219,10 +220,10 @@ export function ProjectenBord({
                 </option>
               ))}
               <option value="-">Zonder klant</option>
-            </select>
+            </Kies>
           )}
           {weergave === 'lijst' && (
-            <select
+            <Kies
               className="ag-veld pb-select"
               aria-label="Groeperen"
               value={groep}
@@ -234,7 +235,7 @@ export function ProjectenBord({
             >
               <option value="status">Groeperen op status</option>
               <option value="klant">Groeperen op klant</option>
-            </select>
+            </Kies>
           )}
         </div>
         <div className="kl-zoek pb-zoek">
@@ -426,7 +427,7 @@ interface KaartProps {
 /** Statuskeuze op een kaart of regel: een gewone keuzelijst (toetsenbord, telefoon). */
 function StatusKeuze({ project, onStatus, kaal = false }: { project: Project; onStatus: KaartProps['onStatus']; kaal?: boolean }) {
   return (
-    <select
+    <Kies
       className={`pb-status kp-pil kp-pil-${project.status}${kaal ? ' pb-status-kaal' : ''}`}
       aria-label={`Status van ${project.naam}`}
       title="Status wijzigen"
@@ -438,7 +439,7 @@ function StatusKeuze({ project, onStatus, kaal = false }: { project: Project; on
           {PROJECT_STATUS_KORT[s]}
         </option>
       ))}
-    </select>
+    </Kies>
   );
 }
 

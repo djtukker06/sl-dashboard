@@ -15,6 +15,7 @@ import { perGebruiker } from '@/lib/mail/client';
 import { Persoon } from '@/components/team/Persoon';
 import { useTeam } from '@/components/team/TeamProvider';
 import { VoorWieKiezer } from '@/components/taken/VoorWieKiezer';
+import { Kies } from '@/components/Kies';
 import { KlantKiezer } from './KlantKiezer';
 import { useToast } from './Toast';
 
@@ -473,7 +474,7 @@ function AfspraakFormulier({
         {nieuw && schrijfbareAgendas.length > 0 && (
           <label className="ag-label ag-bron">
             Agenda
-            <select
+            <Kies
               className="ag-veld"
               value={bron}
               onChange={(ev) => {
@@ -487,7 +488,7 @@ function AfspraakFormulier({
                   {a.bron === 'apple' ? 'Apple' : 'Google'} · {a.naam}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
         )}
         {opgeslagenLink && (
@@ -588,7 +589,7 @@ function AfspraakFormulier({
         <div className="ag-velden-2">
           <label className="ag-label">
             Herhalen
-            <select
+            <Kies
               className="ag-veld"
               value={herhaling}
               disabled={!herhalingKlaar && !herhaling}
@@ -600,7 +601,7 @@ function AfspraakFormulier({
                   {h.label}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
           {herhaling && (
             <label className="ag-label">

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import type { Project } from '@/lib/agenda/types';
 import { FASE_NAMEN, TRAJECTEN, dagNr, maandagNr, nrDag, past, periodeTekst, weekTekst, type Dicht, type Rij, type Traject } from '@/lib/planning/kern';
 import { CrmDialoog, crmApi } from '@/components/crm/CrmDialoog';
+import { Kies } from '@/components/Kies';
 import { TrajectVoorbeeld, WieKiezer } from './Paneel';
 
 /** Wat er bij "+ Strook" al vaststaat (bv. getekend op de regel van een persoon). */
@@ -63,7 +64,7 @@ export function NieuweStrook({
       >
         <label className="ag-label">
           Project
-          <select className="ag-veld" value={sleutel} onChange={(e) => setSleutel(e.target.value)}>
+          <Kies className="ag-veld" value={sleutel} onChange={(e) => setSleutel(e.target.value)}>
             <option value="">Kies een project…</option>
             {[true, false].map((ingepland) => {
               const deel = opties.filter((o) => o.ingepland === ingepland);
@@ -78,18 +79,18 @@ export function NieuweStrook({
                 </optgroup>
               ) : null;
             })}
-          </select>
+          </Kies>
         </label>
         <label className="ag-label">
           Wat
-          <select className="ag-veld" value={traject} onChange={(e) => setTraject(e.target.value)}>
+          <Kies className="ag-veld" value={traject} onChange={(e) => setTraject(e.target.value)}>
             <option value="">Eén strook</option>
             {TRAJECTEN.map((x) => (
               <option key={x.id} value={x.id}>
                 Heel traject: {x.naam}
               </option>
             ))}
-          </select>
+          </Kies>
         </label>
         {!t && (
           <div className="ag-label">
@@ -250,7 +251,7 @@ export function Koppelen({
                   <i className="pl-stip" data-kleur={r.kleur} />
                   {r.naam}
                 </span>
-                <select className="ag-veld" aria-label={`Project voor ${r.naam}`} value={keuze[r.id] ?? ''} onChange={(e) => setKeuze({ ...keuze, [r.id]: e.target.value })}>
+                <Kies className="ag-veld" aria-label={`Project voor ${r.naam}`} value={keuze[r.id] ?? ''} onChange={(e) => setKeuze({ ...keuze, [r.id]: e.target.value })}>
                   <option value="">Nu niet</option>
                   <optgroup label="Nieuw project">
                     <option value={NIEUW}>{klant ? `Nieuw project bij ${klant}` : 'Nieuw project, zonder klant'}</option>
@@ -258,7 +259,7 @@ export function Koppelen({
                   </optgroup>
                   {goed.length > 0 && <optgroup label="Past waarschijnlijk">{goed.map(optie)}</optgroup>}
                   {rest.length > 0 && <optgroup label="Andere projecten">{rest.map(optie)}</optgroup>}
-                </select>
+                </Kies>
               </li>
             );
           })}

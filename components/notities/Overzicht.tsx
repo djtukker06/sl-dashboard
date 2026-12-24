@@ -21,6 +21,7 @@ import {
   type Groepering,
   type Sortering
 } from '@/lib/notities/ordenen';
+import { Kies } from '@/components/Kies';
 import { Icoon, KleurRij, MapIcoon, NaamVeld, Pop, Stip, TagChip, type IcoonNaam } from './Bouwstenen';
 import { DocIcoon } from './DocIcoon';
 import { EmojiKiezer } from './EmojiKiezer';
@@ -165,25 +166,25 @@ export function Overzicht({
             </div>
           )}
           <div className="sp-werkbalk-rechts">
-            <select className="ag-veld sp-kies" value={koppel} aria-label="Filter op koppeling" onChange={(e) => setKoppel(e.target.value as typeof koppel)}>
+            <Kies className="ag-veld sp-kies" value={koppel} aria-label="Filter op koppeling" onChange={(e) => setKoppel(e.target.value as typeof koppel)}>
               <option value="alles">Alle koppelingen</option>
               <option value="klant">Met een klant</option>
               <option value="project">Met een project</option>
-            </select>
-            <select className="ag-veld sp-kies" value={groep} aria-label="Groeperen" onChange={(e) => zet({ groep: e.target.value as Groepering })}>
+            </Kies>
+            <Kies className="ag-veld sp-kies" value={groep} aria-label="Groeperen" onChange={(e) => zet({ groep: e.target.value as Groepering })}>
               {GROEPERINGEN.filter((g) => (vorm !== 'bord' || g !== 'geen') && (ingericht || g === 'geen' || g === 'klant')).map((g) => (
                 <option key={g} value={g}>
                   {g === 'geen' ? GROEP_LABEL.geen : `Per ${GROEP_LABEL[g].toLowerCase()}`}
                 </option>
               ))}
-            </select>
-            <select className="ag-veld sp-kies" value={v.sortering} aria-label="Sorteren" onChange={(e) => zet({ sortering: e.target.value as Sortering })}>
+            </Kies>
+            <Kies className="ag-veld sp-kies" value={v.sortering} aria-label="Sorteren" onChange={(e) => zet({ sortering: e.target.value as Sortering })}>
               {SORTERINGEN.map((x) => (
                 <option key={x} value={x}>
                   {SORTEER_LABEL[x]}
                 </option>
               ))}
-            </select>
+            </Kies>
           </div>
         </div>
       )}

@@ -18,14 +18,14 @@
 }
 .login-card { box-sizing: border-box; }
 .login-card label { min-width: 0; }
-.login-card input:not([type="checkbox"]):not([type="radio"]), .login-card select { width: 100%; box-sizing: border-box; }
+.login-card input:not([type="checkbox"]):not([type="radio"]), .login-card .kies { width: 100%; box-sizing: border-box; }
 
 /* Telefoon: velden van 16px (anders zoomt iOS in), grotere doelen. */
 @media (max-width: 720px) {
   .login-wrap .login-card input[type="text"],
   .login-wrap .login-card input[type="email"],
   .login-wrap .login-card input[type="password"],
-  .login-wrap .login-card select { font-size: 16px; min-height: 46px; }
+  .login-wrap .login-card .kies { font-size: 16px; min-height: 46px; }
   .login-card .btn-primair { min-height: 48px; }
   .login-link { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 12px; }
   /* De 2FA-code: groot en goed leesbaar. */

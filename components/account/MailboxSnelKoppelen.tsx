@@ -12,6 +12,7 @@ import {
 import { vasteAfzenderNaam } from '@/lib/mail/afzender';
 import { vasteInstellingen } from '@/lib/mail/providers';
 import { MAILBOX_KLEUREN, standaardLabel } from '@/lib/mail/zichtbaarheid';
+import { Kies } from '@/components/Kies';
 
 // Mailbox koppelen met één knop: e-mailadres + wachtwoord, de server bepaalt servers en
 // poorten (lib/mail/providers.ts), test de verbinding en slaat versleuteld op. Eén component
@@ -307,7 +308,7 @@ export function MailboxSnelKoppelen({
           </label>
           <label className="ag-label">
             IMAP-poort
-            <select
+            <Kies
               className="ag-veld"
               value={servers.imapPort}
               onChange={(e) => setServers((s) => ({ ...s, imapPort: Number(e.target.value) }))}
@@ -317,7 +318,7 @@ export function MailboxSnelKoppelen({
                   {p === 993 ? '993 (SSL)' : '143 (STARTTLS)'}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
           <label className="ag-label">
             SMTP-server (verzenden)
@@ -330,7 +331,7 @@ export function MailboxSnelKoppelen({
           </label>
           <label className="ag-label">
             SMTP-poort
-            <select
+            <Kies
               className="ag-veld"
               value={servers.smtpPort}
               onChange={(e) => setServers((s) => ({ ...s, smtpPort: Number(e.target.value) }))}
@@ -340,7 +341,7 @@ export function MailboxSnelKoppelen({
                   {p === 465 ? '465 (SSL)' : '587 (STARTTLS)'}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
         </div>
       </details>

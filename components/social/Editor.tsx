@@ -40,6 +40,7 @@ import type {
   PostSoort,
   UploadUrlAntwoord
 } from '@/lib/social/types';
+import { Kies } from '@/components/Kies';
 import { ApiFout, api, foutTekst } from './api';
 import { PlatformIcoon } from './Iconen';
 import { MediaVeld, type UploadItem } from './MediaVeld';
@@ -750,13 +751,13 @@ function EditorInhoud({ accounts, post: begin, startDatum, melding }: { accounts
                 {afbeeldingen.length > 1 && (
                   <label className="ag-label">
                     Op
-                    <select className="ag-veld" value={tagBestand} onChange={(e) => setTagBestand(Number(e.target.value))}>
+                    <Kies className="ag-veld" value={tagBestand} onChange={(e) => setTagBestand(Number(e.target.value))}>
                       {afbeeldingen.map(({ i }) => (
                         <option key={i} value={i}>
                           Bestand {i + 1}
                         </option>
                       ))}
-                    </select>
+                    </Kies>
                   </label>
                 )}
                 <button type="button" className="db-knop" onClick={tagToevoegen} disabled={!tagNaam.trim() || !afbeeldingen.length}>

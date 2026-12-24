@@ -20,6 +20,7 @@ import {
   type Richting,
   type Stamdata
 } from '@/lib/boekhouding/model';
+import { Kies, SuggestieVeld } from '@/components/Kies';
 
 // Het formulier van één boekingsregel: als snelle invoer bovenaan Bank & boekingen
 // (layout "rij") en om een regel te bekijken/wijzigen in het zijpaneel (layout "paneel").
@@ -256,23 +257,16 @@ export function BoekingFormulier({
 
       <label className="bh-veld bh-veld-omschrijving">
         <span className="bh-label">Omschrijving</span>
-        <input
+        <SuggestieVeld
           className="ag-veld"
+          suggesties={suggesties ?? []}
           value={f.omschrijving}
           onChange={(e) => zet({ omschrijving: e.target.value })}
           placeholder={f.soort === 'inkomst' ? 'bv. Betaling factuur 2026-014' : 'bv. Adobe Creative Cloud'}
           maxLength={200}
-          list={suggesties?.length ? `${id}-sug` : undefined}
           aria-invalid={Boolean(fout('omschrijving'))}
           required
         />
-        {suggesties?.length ? (
-          <datalist id={`${id}-sug`}>
-            {suggesties.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-        ) : null}
       </label>
 
       <label className="bh-veld bh-veld-bedrag">
@@ -308,17 +302,17 @@ export function BoekingFormulier({
         <>
           <label className="bh-veld bh-veld-btw">
             <span className="bh-label">Btw</span>
-            <select className="ag-veld" value={f.btwCode} onChange={(e) => zet({ btwCode: e.target.value as BtwCode })}>
+            <Kies className="ag-veld" value={f.btwCode} onChange={(e) => zet({ btwCode: e.target.value as BtwCode })}>
               {BTW_KEUZES[kant].map((c) => (
                 <option key={c} value={c}>
                   {btwLabel(c, f.soort)}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
           <label className="bh-veld bh-veld-categorie">
             <span className="bh-label">Categorie</span>
-            <select
+            <Kies
               className="ag-veld"
               value={f.grootboek}
               // "Btw-aangifte" is geen kostencategorie maar een eigen soort: kiezen zet de soort om.
@@ -355,7 +349,7 @@ export function BoekingFormulier({
                   <option value={BTW_KEUZE}>Btw-teruggaaf (van de Belastingdienst)</option>
                 </>
               )}
-            </select>
+            </Kies>
           </label>
         </>
       ) : viaDocument ? (
@@ -371,7 +365,7 @@ export function BoekingFormulier({
           </div>
           <label className="bh-veld bh-veld-categorie">
             <span className="bh-label">Vennoot</span>
-            <select className="ag-veld" value={f.vennootId} onChange={(e) => zet({ vennootId: e.target.value })} aria-invalid={Boolean(fout('vennootId'))}>
+            <Kies className="ag-veld" value={f.vennootId} onChange={(e) => zet({ vennootId: e.target.value })} aria-invalid={Boolean(fout('vennootId'))}>
               <option value="">Kies…</option>
               {stam.vennoten
                 .filter((v) => v.actief || v.id === f.vennootId)
@@ -380,7 +374,7 @@ export function BoekingFormulier({
                     {v.naam}
                   </option>
                 ))}
-            </select>
+            </Kies>
           </label>
         </>
       ) : (

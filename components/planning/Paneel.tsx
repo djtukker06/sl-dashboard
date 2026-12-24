@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { agendaApi } from '@/lib/agenda/client';
 import type { Project, ProjectStatus } from '@/lib/agenda/types';
 import { BORD_STATUSSEN, PROJECT_STATUS_LABEL } from '@/lib/crm/projectstatus';
@@ -31,6 +31,7 @@ import { useToast } from '@/components/agenda/Toast';
 import { Voortgang } from '@/components/crm/StatusPil';
 import { Avatar } from '@/components/team/Avatar';
 import { useTeam } from '@/components/team/TeamProvider';
+import { Kies, SuggestieVeld } from '@/components/Kies';
 import type { Regel } from './model';
 
 // Het paneel naast het bord: een strook, een project of een week. Elk veld slaat meteen op.
@@ -56,9 +57,10 @@ function TekstVeld({
   waarde,
   onBewaar,
   regels,
+  suggesties,
   autoFocus,
   ...rest
-}: { waarde: string; onBewaar: (v: string) => void; regels?: number } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'>) {
+}: { waarde: string; onBewaar: (v: string) => void; regels?: number; suggesties?: readonly string[] } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'>) {
   const [tekst, setTekst] = useState(waarde);
   const [basis, setBasis] = useState(waarde);
   const veld = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -87,6 +89,8 @@ function TekstVeld({
   const props = { ref: veld, className: 'ag-veld', value: tekst, onBlur: klaar };
   return regels ? (
     <textarea {...props} rows={regels} maxLength={rest.maxLength} placeholder={rest.placeholder} aria-label={rest['aria-label']} onChange={(e) => setTekst(e.target.value)} />
+  ) : suggesties ? (
+    <SuggestieVeld {...rest} {...props} suggesties={suggesties} onChange={(e) => setTekst(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
   ) : (
     <input {...rest} {...props} onChange={(e) => setTekst(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
   );
@@ -161,7 +165,6 @@ export function StrookPaneel({
   onSluit: () => void;
 }) {
   const { perId } = useTeam();
-  const lijstId = useId();
   const mijlpaal = s.soort === 'mijlpaal';
   const project = regel?.project ?? null;
   const w = wekenVan(s, dicht);
@@ -196,12 +199,7 @@ export function StrookPaneel({
 
       <div className="ag-label">
         <span>Naam</span>
-        <TekstVeld waarde={s.titel} onBewaar={(titel) => onWijzig({ titel })} maxLength={120} placeholder={mijlpaal ? 'Bijv. Live' : 'Bijv. Ontwerp'} aria-label="Naam" list={lijstId} autoFocus={titelFocus} />
-        <datalist id={lijstId}>
-          {FASE_NAMEN.map((f) => (
-            <option key={f} value={f} />
-          ))}
-        </datalist>
+        <TekstVeld waarde={s.titel} onBewaar={(titel) => onWijzig({ titel })} maxLength={120} placeholder={mijlpaal ? 'Bijv. Live' : 'Bijv. Ontwerp'} aria-label="Naam" suggesties={FASE_NAMEN} autoFocus={titelFocus} />
         {!s.titel && !mijlpaal && (
           <div className="tk-snel">
             {FASE_NAMEN.slice(0, 6).map((f) => (
@@ -414,13 +412,13 @@ export function RegelPaneel({
           <div className="ag-velden-2">
             <label className="ag-label">
               Status
-              <select className="ag-veld" value={project.status} onChange={(e) => void wijzig({ status: e.target.value as ProjectStatus })}>
+              <Kies className="ag-veld" value={project.status} onChange={(e) => void wijzig({ status: e.target.value as ProjectStatus })}>
                 {BORD_STATUSSEN.map((s) => (
                   <option key={s} value={s}>
                     {PROJECT_STATUS_LABEL[s]}
                   </option>
                 ))}
-              </select>
+              </Kies>
             </label>
             <label className="ag-label">
               Deadline
@@ -491,14 +489,14 @@ export function RegelPaneel({
         <div className="ag-velden-2">
           <label className="ag-label">
             Traject
-            <select className="ag-veld" value={traject} onChange={(e) => setTraject(e.target.value)}>
+            <Kies className="ag-veld" value={traject} onChange={(e) => setTraject(e.target.value)}>
               <option value="">Kies…</option>
               {TRAJECTEN.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.naam}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
           <label className="ag-label">
             Vanaf

@@ -10,18 +10,19 @@ import { CrmDialoog } from '@/components/crm/CrmDialoog';
 import { ModuleKop } from '@/components/shell/ModuleKop';
 import { heeftOndertekening } from '@/lib/ondertekenen/doc';
 import { leesVelden } from '@/lib/ondertekenen/kern';
-import type { Knoop, Plek, SjabloonStand, Waarden } from '@/lib/ondertekenen/model';
+import type { Indeling, Knoop, Plek, SjabloonStand, Waarden } from '@/lib/ondertekenen/model';
 import { los } from '@/lib/ondertekenen/sjablonen/bouw';
 import type { EditorStart } from '@/lib/ondertekenen/start';
 import { gebruikteVelden, invulvelden, VELDEN, veldWaarde, vulKoptekst } from '@/lib/ondertekenen/velden';
 import { DOCUMENT_CSS } from '@/lib/ondertekenen/weergave';
+import { Kies } from '@/components/Kies';
 import { tekenApi, TekenApiFout } from '../client';
-import { VELLEN_CSS, volgVellen, type Vel } from '../vellen';
+import { kopPaginas, VELLEN_CSS, volgVellen, type Vel } from '../vellen';
 import { VellenLaag } from '../VellenLaag';
 import { uploadBeeld } from './beeld-upload';
 import { UITBREIDINGEN, voegHierToe, zoekPlekken } from './uitbreidingen';
 import { VeldInvoer } from './VeldInvoer';
-import { plaatsInEditor } from './vellen-plugin';
+import { huidigeIndeling, naarCursor, plaatsInEditor } from './vellen-plugin';
 import { Omgeving } from './waarden';
 import { Werkbalk } from './Werkbalk';
 
@@ -87,6 +88,8 @@ function Scherm({ bron }: { bron: Bron }) {
     formulier.current = { titel, koptekst, naam, omschrijving, velden, klantId };
   });
 
+  const meetNu = useRef<() => void>(() => {});
+  const bewaardeIndeling = useRef(kortschrift(doc?.indeling));
   const pdfKlok = useRef<number | undefined>(undefined);
   const pdfTeller = useRef(-1);
   const pdfRij = useRef<Promise<void>>(Promise.resolve());
@@ -115,7 +118,10 @@ function Scherm({ bron }: { bron: Bron }) {
       if (bewaardeTeller.current === teller.current && (idRef.current || sjab)) return true;
       const nu = teller.current;
       const f = formulier.current;
-      const opzet = { titel: f.titel, koptekst: f.koptekst, doc: editor.getJSON() };
+      // De pagina's zoals ze nu op het scherm staan: de PDF neemt ze letterlijk over.
+      if (!editor.isDestroyed && huidigeIndeling(editor.view) === undefined) meetNu.current();
+      const indeling = editor.isDestroyed ? null : (huidigeIndeling(editor.view) ?? null);
+      const opzet = { titel: f.titel, koptekst: f.koptekst, doc: editor.getJSON(), indeling };
       setStand('bezig');
       try {
         if (sjab) {
@@ -136,6 +142,7 @@ function Scherm({ bron }: { bron: Bron }) {
           }
         }
         bewaardeTeller.current = nu;
+        bewaardeIndeling.current = kortschrift(indeling);
         if (doc?.bestanden) {
           // De PDF in de map: na een rustig moment, want die maken duurt een paar tellen.
           // Lukt het dan niet, dan alsnog bij het sluiten.
@@ -251,17 +258,24 @@ function Scherm({ bron }: { bron: Bron }) {
   // ---------- de vellen ----------
   const papier = useRef<HTMLDivElement>(null);
   const meet = useRef<() => void>(() => {});
+  const [paginas, setPaginas] = useState<number[]>([]);
   const [vellen, setVellen] = useState<Vel[] | null>(null);
   useEffect(() => {
     if (!editor || !papier.current) return;
-    const v = volgVellen(papier.current, editor.view.dom, (b) => plaatsInEditor(editor.view, b), setVellen);
+    const v = volgVellen(papier.current, editor.view.dom, (b, v) => plaatsInEditor(editor.view, b, v), setVellen, (v) => {
+      naarCursor(editor.view);
+      const nu = kopPaginas(editor.view.dom, v);
+      setPaginas((p) => (p.join() === nu.join() ? p : nu));
+    });
     meet.current = v.meet;
+    meetNu.current = v.nu;
     editor.on('update', v.meet);
     editor.view.dom.addEventListener('compositionend', v.meet);
     const dom = editor.view.dom;
     return () => {
       v.stop();
       meet.current = () => {};
+      meetNu.current = () => {};
       editor.off('update', v.meet);
       dom.removeEventListener('compositionend', v.meet);
     };
@@ -327,14 +341,25 @@ function Scherm({ bron }: { bron: Bron }) {
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el?.focus({ preventScroll: true });
   }, []);
-  const omgeving = useMemo(() => ({ waarde: (id: string) => veldWaarde(id, velden), kiesVeld, meld }), [velden, kiesVeld, meld]);
+  const omgeving = useMemo(() => ({ waarde: (id: string) => veldWaarde(id, velden), kiesVeld, meld, paginas }), [velden, kiesVeld, meld, paginas]);
+
+  /** Bewaart, ook als alleen de pagina's anders vallen dan de vorige keer (een andere browser, of
+   *  een document van vóór de vellen). Zo is de PDF altijd wat je hier ziet. */
+  function bewaarZoalsHier(): Promise<boolean> {
+    if (editor && idRef.current && teller.current === bewaardeTeller.current) {
+      meetNu.current();
+      const nu = huidigeIndeling(editor.view);
+      if (nu && kortschrift(nu) !== bewaardeIndeling.current) teller.current++;
+    }
+    return bewaar();
+  }
 
   // ---------- knoppen ----------
   async function pdf() {
     // Meteen openen (anders houdt de browser het venster tegen) en pas na het bewaren laden.
     const venster = window.open('', '_blank');
     setBezig('pdf');
-    if (await bewaar()) {
+    if (await bewaarZoalsHier()) {
       if (venster) venster.location.href = `/api/documenten/${idRef.current}/pdf`;
     } else venster?.close();
     setBezig('');
@@ -343,7 +368,7 @@ function Scherm({ bron }: { bron: Bron }) {
   /** Terug naar de map, met de laatste versie als PDF erin. */
   async function sluit() {
     setBezig('sluiten');
-    if (await bewaar()) {
+    if (await bewaarZoalsHier()) {
       try {
         await werkPdfBij();
         router.push(inBestanden!.terug);
@@ -366,7 +391,7 @@ function Scherm({ bron }: { bron: Bron }) {
     }
     if (!info?.teken) return setZonderTeken(true);
     setBezig('versturen');
-    if (await bewaar()) {
+    if (await bewaarZoalsHier()) {
       router.push(`/documenten/${idRef.current}?versturen=1`);
       router.refresh();
     } else setBezig('');
@@ -503,7 +528,7 @@ function Scherm({ bron }: { bron: Bron }) {
               {!doc.id && stand === 'schoon' && doc.sjablonen.length > 1 && (
                 <label className="dc-veld">
                   <span>Sjabloon</span>
-                  <select className="ag-veld" value={doc.sjabloon} onChange={(e) => {
+                  <Kies className="ag-veld" value={doc.sjabloon} onChange={(e) => {
                       const q = new URLSearchParams(inBestanden ? inBestanden.plek : klantId ? { klant: klantId } : {});
                       q.set('sjabloon', e.target.value);
                       router.push(`${inBestanden ? '/bestanden/document/nieuw' : '/documenten/nieuw'}?${q}`);
@@ -513,13 +538,13 @@ function Scherm({ bron }: { bron: Bron }) {
                         {s.naam}
                       </option>
                     ))}
-                  </select>
+                  </Kies>
                 </label>
               )}
               {doc.klanten.length > 0 && (
                 <label className="dc-veld">
                   <span>Overnemen van klant</span>
-                  <select
+                  <Kies
                     className="ag-veld"
                     value={klantId}
                     onChange={(e) => {
@@ -538,7 +563,7 @@ function Scherm({ bron }: { bron: Bron }) {
                         {k.naam}
                       </option>
                     ))}
-                  </select>
+                  </Kies>
                 </label>
               )}
               {invoer.map((v) => (
@@ -586,6 +611,9 @@ function Scherm({ bron }: { bron: Bron }) {
     </Omgeving.Provider>
   );
 }
+
+/** Om twee indelingen te vergelijken (de database bewaart de sleutels in een andere volgorde). */
+const kortschrift = (i: Indeling | null | undefined): string => (i ? `${i.breuken.map((b) => `${b.p.join('.')}:${b.o ?? ''}`).join(' ')}|${(i.lang ?? []).join()}` : '');
 
 function TekstVeld({ id, label, waarde, max, hint, zet }: { id: string; label: string; waarde: string; max: number; hint?: string; zet: (w: string) => void }) {
   return (

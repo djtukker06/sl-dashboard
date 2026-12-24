@@ -1,4 +1,5 @@
-import { VEL, type Vel } from './vellen';
+import { VEL } from '@/lib/ondertekenen/indeling';
+import type { Vel } from './vellen';
 
 /** Over het papier heen: per vel de koptekst en het paginanummer zoals in de PDF, en de ruimte
  *  tussen twee vellen. */

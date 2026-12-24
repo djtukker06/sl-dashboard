@@ -220,12 +220,8 @@ export function openPlekken(doc: Knoop): number {
   return n;
 }
 
-/** Lege screenshotvakken eruit: die hoort de ontvanger nooit te zien. */
-export function zonderLegeBeelden(k: Knoop): Knoop {
-  if (!k.content) return k;
-  const content = k.content.filter((c) => c.type !== 'beeld' || c.attrs?.naam).map(zonderLegeBeelden);
-  return { ...k, content: content.length || !KNOPEN[k.type]?.minstens ? content : [{ type: 'paragraph' }] };
-}
+/** Heeft deze knoop altijd minstens een alinea nodig? */
+export const nooitLeeg = (type: string): boolean => Boolean(KNOPEN[type]?.minstens);
 
 export interface Kopregel {
   id: string;

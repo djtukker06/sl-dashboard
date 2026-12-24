@@ -7,6 +7,7 @@ import { useTeam } from '@/components/team/TeamProvider';
 import { api, datumTijd } from '@/lib/beveiliging/client';
 import { KLEUREN } from '@/lib/account/types';
 import { initialenVoorstel, MIN_WACHTWOORD, type Gebruiker, type GebruikerRol } from '@/lib/auth/gebruikers-kern';
+import { Kies } from '@/components/Kies';
 
 // Admin-pagina /gebruikers: gebruikers aanmaken (met tijdelijk wachtwoord, bij de eerste
 // login verplicht te vervangen), wijzigen, deactiveren en definitief verwijderen. De routes
@@ -404,10 +405,10 @@ function GebruikerFormulier({
       <div className="ag-velden-2">
         <label className="ag-label">
           Rol
-          <select className="ag-veld" value={f.rol} disabled={zelf} onChange={(e) => zet('rol', e.target.value as GebruikerRol)}>
+          <Kies className="ag-veld" value={f.rol} disabled={zelf} onChange={(e) => zet('rol', e.target.value as GebruikerRol)}>
             <option value="gebruiker">Gebruiker</option>
             <option value="admin">Admin (beheert gebruikers, ziet alles)</option>
-          </select>
+          </Kies>
         </label>
         <label className="gb-vink">
           <input

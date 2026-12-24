@@ -8,6 +8,7 @@ import { grootboekkaart, jaarBegin, proefbalansRapport, type BalansGroep, type W
 import type { JournaalPost } from '@/lib/boekhouding/kern/journaal';
 import { afsluitStatus, boekjarenLijst, jaarrapport } from '@/lib/boekhouding/jaarwerk';
 import { journaalVan, laadAlles, type BoekhoudRepo } from '@/lib/boekhouding/repo/types';
+import { Kies } from '@/components/Kies';
 
 // Rapporten & jaarrekening: per boekjaar de winst-en-verliesrekening (per kwartaal en t.o.v.
 // vorig jaar), de balans (begin en eind), het kapitaal per vennoot met de winstverdeling, de
@@ -558,13 +559,13 @@ function Kaart({ posten, data, jaar, tot, code }: { posten: JournaalPost[]; data
         <label className="bh-sr" htmlFor="bh-rap-code">
           Rekening
         </label>
-        <select id="bh-rap-code" name="code" className="ag-veld" defaultValue={gekozen}>
+        <Kies id="bh-rap-code" name="code" className="ag-veld" defaultValue={gekozen}>
           {rekeningen.map((g) => (
             <option key={g.code} value={g.code}>
               {g.code} · {g.naam}
             </option>
           ))}
-        </select>
+        </Kies>
         <button type="submit" className="db-knop">
           Toon
         </button>

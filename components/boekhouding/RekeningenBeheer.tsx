@@ -5,6 +5,7 @@ import { centenNaarInvoer, formatCenten } from '@/lib/boekhouding/kern/geld';
 import { korteDatum } from '@/lib/boekhouding/kern/periode';
 import { BkApiFout, bkApi } from '@/lib/boekhouding/client';
 import { formatIban, type ImportFormaat, type Rekening } from '@/lib/boekhouding/model';
+import { Kies } from '@/components/Kies';
 
 const FORMATEN: { id: ImportFormaat; label: string }[] = [
   { id: 'regiobank', label: 'RegioBank (CSV)' },
@@ -133,13 +134,13 @@ export function RekeningenBeheer({ rekeningen: begin }: { rekeningen: Rekening[]
             </label>
             <label className="bh-veld">
               <span className="bh-label">Bankafschrift (CSV)</span>
-              <select className="ag-veld" value={concept.importFormaat} onChange={(e) => setConcept({ ...concept, importFormaat: e.target.value as ImportFormaat })}>
+              <Kies className="ag-veld" value={concept.importFormaat} onChange={(e) => setConcept({ ...concept, importFormaat: e.target.value as ImportFormaat })}>
                 {FORMATEN.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.label}
                   </option>
                 ))}
-              </select>
+              </Kies>
             </label>
             <label className="bh-veld">
               <span className="bh-label">Beginsaldo</span>

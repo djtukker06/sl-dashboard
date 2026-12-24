@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ModuleKop } from '@/components/shell/ModuleKop';
 import { api, datumTijd } from '@/lib/beveiliging/client';
+import { Kies } from '@/components/Kies';
 import { Backups } from './Backups';
 
 // Eigenaarspagina /beveiliging: team & 2FA, back-ups (en keep-alive) en de audit-log.
@@ -331,7 +332,7 @@ function AuditLog({ mijnId }: { mijnId: string }) {
           <div className="bv-filters">
             <label className="ag-label">
               Soort
-              <select
+              <Kies
                 className="ag-veld"
                 value={actie}
                 onChange={(e) => {
@@ -344,11 +345,11 @@ function AuditLog({ mijnId }: { mijnId: string }) {
                     {f.label}
                   </option>
                 ))}
-              </select>
+              </Kies>
             </label>
             <label className="ag-label">
               Wie
-              <select
+              <Kies
                 className="ag-veld"
                 value={gebruiker}
                 onChange={(e) => {
@@ -362,7 +363,7 @@ function AuditLog({ mijnId }: { mijnId: string }) {
                     {g.naam}
                   </option>
                 ))}
-              </select>
+              </Kies>
             </label>
           </div>
           {fout && (

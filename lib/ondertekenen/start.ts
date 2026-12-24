@@ -1,6 +1,6 @@
 import 'server-only';
 import { isUuid, type Teamlid } from '@/lib/auth/team';
-import type { DocumentDetail, KlantKeuze, Opzet, Waarden } from './model';
+import type { DocumentDetail, Indeling, KlantKeuze, Opzet, Waarden } from './model';
 import { documentDetail, klantKeuzes } from './repo';
 import { sjablonenLijst } from './sjabloon-repo';
 import { STANDAARD } from './sjablonen';
@@ -16,6 +16,8 @@ export interface EditorStart {
   updatedAt: string | null;
   sjabloon: string;
   opzet: Opzet;
+  /** De pagina's bij de laatste keer bewaren. */
+  indeling?: Indeling;
   velden: Waarden;
   klantId: string;
   klanten: KlantKeuze[];
@@ -59,6 +61,7 @@ export async function bestaandDocument(lid: Teamlid, id: string): Promise<{ deta
       updatedAt: detail.updatedAt,
       sjabloon: detail.sjabloon,
       opzet: { titel, koptekst, doc },
+      indeling: detail.inhoud.indeling,
       velden: detail.velden,
       klantId: detail.klant?.id ?? '',
       klanten,

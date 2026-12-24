@@ -22,6 +22,7 @@ import { BkApiFout, bkApi } from '@/lib/boekhouding/client';
 import { factuurPosten, koppelBronVoor, koppelSuggesties, koppelVergrendelFout, restVanBoeking, uitgavePosten } from '@/lib/boekhouding/kern/afletteren';
 import type { FactuurBron, KoppelBron, Koppeling, UitgaveBron } from '@/lib/boekhouding/kern/bronnen';
 import type { Centen } from '@/lib/boekhouding/kern/geld';
+import { Kies } from '@/components/Kies';
 import { BoekingFormulier, Uitkomst, formulierNaarBody, leegFormulier, pasAan, rekenUit, type Formulier } from './BoekingFormulier';
 import { BoekingPaneel } from './BoekingPaneel';
 import type { KoppelInfo } from './KoppelSuggesties';
@@ -358,14 +359,14 @@ export function BankApp({
           {koppelBron && openDocs.length > 0 && (
             <label className="bh-veld bh-invoer-koppel">
               <span className="bh-label">{koppelBron === 'factuur' ? 'Betaling van factuur (optioneel)' : 'Betaling van bonnetje of inkoopfactuur (optioneel)'}</span>
-              <select className="ag-veld" value={koppelDoc} onChange={(e) => kiesDoc(e.target.value)}>
+              <Kies className="ag-veld" value={koppelDoc} onChange={(e) => kiesDoc(e.target.value)}>
                 <option value="">Niet koppelen</option>
                 {openDocs.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.titel} · {d.datum ? korteDatum(d.datum) : 'zonder datum'} · open {formatCenten(d.open)}
                   </option>
                 ))}
-              </select>
+              </Kies>
               {gekozenDoc && <span className="bh-kaart-sub">Wordt meteen gekoppeld: omzet of kosten en btw komen uit het document, deze regel is de betaling.</span>}
             </label>
           )}
@@ -400,14 +401,14 @@ export function BankApp({
         </header>
 
         <div className="bh-filters">
-          <select className="ag-veld bh-filter" value={String(filter.jaar)} onChange={(e) => zetFilter({ jaar: e.target.value === 'alle' ? 'alle' : Number(e.target.value) })} aria-label="Jaar">
+          <Kies className="ag-veld bh-filter" value={String(filter.jaar)} onChange={(e) => zetFilter({ jaar: e.target.value === 'alle' ? 'alle' : Number(e.target.value) })} aria-label="Jaar">
             <option value="alle">Alle jaren</option>
             {jaren.map((j) => (
               <option key={j} value={j}>
                 {j}
               </option>
             ))}
-          </select>
+          </Kies>
           <div className="ag-segment bh-segment bh-kw" role="radiogroup" aria-label="Kwartaal">
             {([0, 1, 2, 3, 4] as const).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={filter.kw === k} className={filter.kw === k ? 'is-aan' : ''} onClick={() => zetFilter({ kw: k })}>
@@ -415,14 +416,14 @@ export function BankApp({
               </button>
             ))}
           </div>
-          <select className="ag-veld bh-filter" value={filter.soort} onChange={(e) => zetFilter({ soort: e.target.value as BankFilter['soort'] })} aria-label="Soort">
+          <Kies className="ag-veld bh-filter" value={filter.soort} onChange={(e) => zetFilter({ soort: e.target.value as BankFilter['soort'] })} aria-label="Soort">
             <option value="">Alle soorten</option>
             {(Object.keys(SOORT_LABELS) as BoekingSoort[]).map((s) => (
               <option key={s} value={s}>
                 {SOORT_LABELS[s].label}
               </option>
             ))}
-          </select>
+          </Kies>
           <label className="bh-zoek">
             <span className="bh-sr">Zoeken</span>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">

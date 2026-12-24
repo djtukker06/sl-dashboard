@@ -5,6 +5,7 @@ import { adresNaam, adresVol, bewaarLaatsteVan, grootteTekst, mailApi, MailApiFo
 import { AFSLUITING, handtekeningKaart, VOORBEELD_BRON, INBOX_TEKST, standaardKeuze, zoekHandtekening, type HandtekeningKeuze } from '@/lib/mail/handtekening';
 import type { Adres, Bericht, InboxDto } from '@/lib/mail/types';
 import { useToast } from '@/components/agenda/Toast';
+import { Kies } from '@/components/Kies';
 import { AdresVeld } from './AdresVeld';
 import { HandtekeningKiezer } from './HandtekeningKiezer';
 import { Icoon } from './Iconen';
@@ -279,14 +280,14 @@ export function Opsteller({
             {kiesbaar.length > 1 ? (
               <span className="ml-van" style={{ '--ml-inbox-kleur': vanInbox?.kleur } as React.CSSProperties}>
                 <span className="ml-inbox-stip" aria-hidden="true" />
-                <select id="ml-van" className="ml-van-keuze" value={van} onChange={(e) => wisselVan(e.target.value)} disabled={bezig}>
+                <Kies id="ml-van" className="ml-van-keuze" value={van} onChange={(e) => wisselVan(e.target.value)} disabled={bezig}>
                   {kiesbaar.map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.label} — {i.fromName ? `${i.fromName} <${i.email}>` : i.email}
                       {!i.vanMij ? ' (gedeeld)' : ''}
                     </option>
                   ))}
-                </select>
+                </Kies>
               </span>
             ) : (
               <span className="ml-veld-statisch" id="ml-van">

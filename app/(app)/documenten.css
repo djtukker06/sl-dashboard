@@ -176,12 +176,12 @@
 
 .de-papier :is(.ok-teken, .ok-opgave) { user-select: none; cursor: default; }
 .de-beeld-acties { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0; }
-.de-beeld-acties button, .de-beeld-balk button, .de-beeld-balk select { height: 30px; padding: 0 10px; border: 1px solid #cfcac0; border-radius: 4px; background: #fff; color: #1f1f1f; font: 600 12.5px/1 'Manrope', system-ui, sans-serif; cursor: pointer; }
+.de-beeld-acties button, .de-beeld-balk button { height: 30px; padding: 0 10px; border: 1px solid #cfcac0; border-radius: 4px; background: #fff; color: #1f1f1f; font: 600 12.5px/1 'Manrope', system-ui, sans-serif; cursor: pointer; }
 .de-beeld-acties button:hover, .de-beeld-balk button:hover { border-color: #1f1f1f; }
 .de-beeld-acties button:focus-visible, .de-beeld-balk :focus-visible, .de-merk-weg:focus-visible { outline: 2px solid #5b8ac2; outline-offset: 2px; }
 .de-papier .de-boven { background: #eaf1f9; }
 .de-beeld-balk { position: absolute; left: 8px; top: 8px; z-index: 3; display: none; flex-wrap: wrap; gap: 6px; padding: 6px; border-radius: 6px; background: rgb(255 255 255 / .96); box-shadow: 0 2px 10px rgb(0 0 0 / .22); }
-.de-papier .ok-beeld:hover > .de-beeld-balk, .de-papier .ok-beeld:focus-within > .de-beeld-balk, .de-papier .de-gekozen > .de-beeld-balk { display: flex; }
+.de-papier .ok-beeld:hover > .de-beeld-balk, .de-papier .ok-beeld:focus-within > .de-beeld-balk, .de-papier .de-gekozen > .de-beeld-balk, .de-papier .de-beeld-balk:has(.kies.is-open) { display: flex; }
 .de-beeld-balk:has(.is-aan) { top: auto; bottom: calc(100% + 8px); left: 0; }
 .de-beeld-balk label { display: flex; flex-direction: row; align-items: center; gap: 6px; font: 12.5px/1 'Manrope', system-ui, sans-serif; color: #55534e; }
 .de-beeld-balk .is-aan { background: #1f1f1f; border-color: #1f1f1f; color: #fff; }

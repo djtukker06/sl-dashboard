@@ -600,7 +600,7 @@
 @media (max-width: 720px) {
   /* iOS zoomt in op velden met een kleinere letter dan 16px. Grote titelvelden houden hun maat. */
   .sl-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.ag-veld-titel):not(.ug-veld-groot),
-  .sl-shell select,
+  .sl-shell .kies:not(.de-keuze, .pb-status),
   .sl-shell textarea:not(.ag-veld-titel) { font-size: 16px; }
 }
 

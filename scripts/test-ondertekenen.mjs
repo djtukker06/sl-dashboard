@@ -31,9 +31,9 @@ export async function resolve(spec, ctx, next) {
 );
 const laad = (p) => import(pathToFileURL(path.join(ROOT, "lib", "ondertekenen", p)).href);
 const lees = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
-let K, T, R, S, W, P, M, V, D, PP;
+let K, T, R, S, W, P, M, V, D, PP, I;
 try {
-  [K, T, R, S, W, P, M, V, D, PP] = await Promise.all(["kluis-kern.ts", "tekst.ts", "kern.ts", "sjablonen/index.ts", "weergave.ts", "pdf-html.ts", "model.ts", "velden.ts", "doc.ts", "pdf-paginas.ts"].map(laad));
+  [K, T, R, S, W, P, M, V, D, PP, I] = await Promise.all(["kluis-kern.ts", "tekst.ts", "kern.ts", "sjablonen/index.ts", "weergave.ts", "pdf-html.ts", "model.ts", "velden.ts", "doc.ts", "pdf-paginas.ts", "indeling.ts"].map(laad));
 } catch (err) {
   if (process.env.OT_CHILD) throw err;
   const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", fileURLToPath(import.meta.url)], { stdio: "inherit", env: { ...process.env, OT_CHILD: "1" } });
@@ -226,10 +226,44 @@ test("links: alleen https, http, mailto en tel", () => {
   for (const nee of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "data:text/html,x", "vbscript:x", "//x.nl", "", null, 5]) assert.equal(D.veiligeUrl(nee), null, String(nee));
 });
 test("lege screenshotvakken verdwijnen bij versturen, kolommen houden altijd inhoud", () => {
-  const zonder = D.zonderLegeBeelden(D.leesDoc(analyse.doc));
+  const zonder = I.zonderLegeBeelden(D.leesDoc(analyse.doc), null).doc;
   assert.equal(teller(zonder, "beeld"), 0);
   for (const k of D.alleKnopen(zonder)) if (["kolom", "tableCell", "listItem"].includes(k.type)) assert.ok(k.content?.length, k.type);
   assert.ok(D.leesDoc(zonder));
+});
+const tekstUit = (k) => (k.type === "text" ? k.text : (k.content ?? []).map(tekstUit).join(""));
+const lijstDoc = D.leesDoc(
+  P1(
+    alinea("een twee drie vier"),
+    { type: "orderedList", content: ["a", "b", "c", "d"].map((x) => ({ type: "listItem", content: [alinea(x + x + x + x)] })) },
+    { type: "pagina" },
+    { type: "heading", attrs: { level: 1, nummer: true }, content: [{ type: "text", text: "Kop" }] },
+    { type: "beeld", attrs: {} },
+    alinea("slot"),
+  ),
+);
+test("indeling: breuken in alinea, lijst en lijstpunt; niets verdwijnt en alles staat op het juiste vel", () => {
+  const ruw = { breuken: [{ p: [0], o: 9 }, { p: [1, 1] }, { p: [1, 2, 0], o: 2 }, { p: [5] }] };
+  const ind = I.leesIndeling(ruw, lijstDoc);
+  assert.deepEqual(ind, ruw);
+  const { vellen } = I.inVellen(lijstDoc, ind);
+  assert.deepEqual(vellen.map((v) => v.knopen.map(tekstUit).join("|")), ["een twee ", "drie vier|aaaa", "bbbbcc", "ccdddd", "Kop|", "slot"]);
+  assert.deepEqual(vellen.map((v) => v.auto), [false, true, true, true, false, true]);
+  // De lijst telt door, en het punt dat doorloopt krijgt geen tweede nummer.
+  const html = W.documentHtml({ versie: 2, titel: "x", koptekst: "", waarden: {}, doc: lijstDoc, indeling: ind }, { beeld: () => "", concept: true, vel: { koptekst: "<k>", voet: "v", beeldmerk: "b" } });
+  assert.equal(html.match(/<section/g).length, 6);
+  assert.ok(html.includes("counter-reset:punt 1") && html.includes("counter-reset:punt 3") && html.includes('<li class="ok-vervolg">') && !html.includes("<k>"));
+});
+test("indeling: past hij niet bij de tekst, dan geldt hij niet", () => {
+  for (const b of [[{ p: [9] }], [{ p: [0] }], [{ p: [0], o: 0 }], [{ p: [0], o: 18 }], [{ p: [2] }], [{ p: [1, 0] }], [{ p: [5] }, { p: [1, 1] }], [{ p: [5] }, { p: [5] }], [{ p: [-1] }], [{ p: ["1"] }], [{ p: [] }], [null], "x"]) assert.equal(I.leesIndeling({ breuken: b }, lijstDoc), null, JSON.stringify(b));
+  for (const x of [null, undefined, 5, [], {}]) assert.equal(I.leesIndeling(x, lijstDoc), null);
+  assert.deepEqual(I.leesIndeling({ breuken: [], lang: [1, 1, "x", -3] }, lijstDoc), { breuken: [], lang: [1] });
+});
+test("indeling: lege screenshotvakken weg verschuift geen enkele pagina", () => {
+  const na = I.zonderLegeBeelden(lijstDoc, { breuken: [{ p: [1, 2, 0], o: 2 }, { p: [5] }] });
+  assert.deepEqual(na.indeling, { breuken: [{ p: [1, 2, 0], o: 2 }, { p: [4] }] });
+  assert.ok(I.leesIndeling(na.indeling, na.doc));
+  assert.deepEqual(I.zonderLegeBeelden(lijstDoc, { breuken: [{ p: [4] }] }).indeling, { breuken: [{ p: [4] }] });
 });
 test("canoniek: volgorde van sleutels maakt niet uit (jsonb), inhoud wel", () => {
   const husselen = (v) => (Array.isArray(v) ? v.map(husselen) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, husselen(x)])) : v);
@@ -313,10 +347,10 @@ test("proxy: alleen exacte tokenpaden zonder sessie", () => {
   for (const nee of ["/ondertekenen", "/ondertekenen/", `/ondertekenen/${t}/x`, `/ondertekenen/${t}x`, `/api/ondertekenen/${t}`, `/api/ondertekenen/${t}/anders`, `/api/ondertekenen/${t}/beeld/x.png`, `/api/ondertekenen/${t}/beeld/${"0a".repeat(32)}.svg`, `/api/documenten/beelden/${"0a".repeat(32)}.png`, "/api/documenten", "/documenten", `/x/ondertekenen/${t}`]) assert.ok(!vrij(nee), nee);
 });
 test("vellen op het scherm: zelfde maten als de PDF", () => {
-  const v = lees("components/ondertekenen/vellen.ts");
+  const v = lees("lib/ondertekenen/indeling.ts");
   const pdf = lees("lib/ondertekenen/pdf-html.ts");
-  assert.ok(pdf.includes("@page { size: A4; margin: 27mm 22mm 21mm;"), "marges van de PDF gewijzigd: pas VEL, PAST en VELLEN_CSS in vellen.ts mee aan");
-  assert.ok(v.includes("breed: 210 * MM, hoog: 297 * MM, boven: 27 * MM") && v.includes("height: 21mm"));
+  assert.ok(pdf.includes("{ size: A4; margin: 27mm 22mm 21mm;"), "marges van de PDF gewijzigd: pas VEL en PAST in indeling.ts mee aan");
+  for (const m of ["breed: 210 * MM", "hoog: 297 * MM", "boven: 27 * MM"]) assert.ok(v.includes(m), m);
   // 166 x 249 mm, plus de halve pixel die Chrome bij het afdrukken overhoudt.
   const [, b, h] = /PAST = \{ breed: ([\d.]+), hoog: ([\d.]+) \}/.exec(v).map(Number);
   assert.ok(b - (166 * 96) / 25.4 > 0 && b - (166 * 96) / 25.4 < 1 && h - (249 * 96) / 25.4 > 0 && h - (249 * 96) / 25.4 < 1);

@@ -1,3 +1,5 @@
+import { VEL } from '@/lib/ondertekenen/indeling';
+
 // Verdeelt een document (.ok-blad) op het scherm over echte A4-vellen, met dezelfde maten en
 // regels als de PDF (lib/ondertekenen/pdf-html.ts): marges van 27 en 21 mm, een kop blijft bij
 // de tekst eronder, kolommen, beelden en tabelrijen blijven heel en van een alinea staan er
@@ -7,13 +9,10 @@
 // hoeveel ruimte erbij moet. Die ruimte komt in de tekst als klasse met --vel (zie VELLEN_CSS);
 // het document zelf verandert nooit. Alleen DOM: de editor en Papier.tsx gebruiken dit allebei.
 
-const MM = 96 / 25.4;
-// Wat er in de PDF echt op een pagina past, gemeten: Chrome rondt de marges iets naar beneden af.
-const PAST = { breed: 628.03, hoog: 942.01 };
-export const VEL = { breed: 210 * MM, hoog: 297 * MM, boven: 27 * MM, onder: 297 * MM - 27 * MM - PAST.hoog, tussen: 24 };
 /** Smaller dan dit (een telefoon) loopt de tekst gewoon door, zonder vellen. */
 const SMAL = 620;
 
+/** Een vel op het scherm. */
 export interface Vel {
   top: number;
   hoogte: number;
@@ -40,7 +39,8 @@ interface Stuk {
 const KOP = 'h1, h2, h3, .ok-st-kolomkop, .ok-st-kolomkop-groen';
 const HULP = '.ok-vel-rij, .ok-vel-regel, .ProseMirror-gapcursor, .ProseMirror-separator, style';
 
-const px = (n: number) => `${Math.round(n * 100) / 100}px`;
+const px = (n: number) => `${Math.round(n * 100) / 100}px
+`;
 const kinderen = (el: Element) => [...el.children].filter((k): k is HTMLElement => k instanceof HTMLElement && !k.matches(HULP));
 
 function vorige(el: Element): Element | null {
@@ -236,32 +236,57 @@ function verdeel(blad: HTMLElement): { breuken: Breuk[]; vellen: Vel[] } {
   return { breuken, vellen };
 }
 
+/** Zet het papier op A4-breedte. Past dat net niet, dan wordt het hele vel kleiner: dezelfde
+ *  regels als in de PDF. Geeft false op een telefoon, waar de tekst gewoon doorloopt. */
+function zetBreedte(papier: HTMLElement): boolean | null {
+  const o = papier.parentElement!;
+  const s = getComputedStyle(o);
+  const breed = o.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  if (!breed) return null;
+  const a4 = breed >= SMAL;
+  papier.classList.toggle('is-a4', a4);
+  papier.style.setProperty('zoom', a4 && breed < VEL.breed ? String(Math.floor((breed / VEL.breed) * 1000) / 1000) : '');
+  return a4;
+}
+
+/** Per hoofdkop het nummer van zijn vel. */
+export function kopPaginas(blad: HTMLElement, vellen: Vel[]): number[] {
+  const o = blad.getBoundingClientRect();
+  const schaal = o.width / VEL.breed || 1;
+  return [...blad.querySelectorAll('h1')].map((h) => {
+    const y = (h.getBoundingClientRect().top - o.top) / schaal;
+    return Math.max(1, vellen.filter((v) => v.top <= y).length);
+  });
+}
+
+/** Alleen de breedte bijhouden, voor een document dat al uit losse vellen bestaat. */
+export function volgBreedte(papier: HTMLElement, toon: (a4: boolean) => void): () => void {
+  const doe = () => {
+    const a4 = zetBreedte(papier);
+    if (a4 !== null) toon(a4);
+  };
+  const kijker = new ResizeObserver(doe);
+  kijker.observe(papier.parentElement!);
+  return () => kijker.disconnect();
+}
+
 /** Houdt de vellen bij: opnieuw meten als de breedte, een lettertype of een beeld verandert.
  *  `plaats` zet de ruimte in de tekst (altijd met de klassen uit VELLEN_CSS), `toon` krijgt de
- *  vellen, of null op een smal scherm. */
-export function volgVellen(papier: HTMLElement, blad: HTMLElement, plaats: (b: Breuk[]) => void, toon: (v: Vel[] | null) => void): { meet: () => void; stop: () => void } {
+ *  vellen, of null op een smal scherm. `klaar` volgt als alles op zijn plek staat. */
+export function volgVellen(papier: HTMLElement, blad: HTMLElement, plaats: (b: Breuk[], vellen: Vel[] | null) => void, toon: (v: Vel[] | null) => void, klaar?: (v: Vel[]) => void): { meet: () => void; nu: () => void; stop: () => void } {
   let beeld = 0;
   let klok = 0;
   let stil = false;
   let vorigeVellen = '';
 
-  const ruimte = () => {
-    const o = papier.parentElement!;
-    const s = getComputedStyle(o);
-    return o.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-  };
   const doe = () => {
     if (stil || !papier.isConnected) return;
-    const breed = ruimte();
-    if (!breed) return;
-    const a4 = breed >= SMAL;
-    papier.classList.toggle('is-a4', a4);
-    // Past een A4 net niet, dan wordt het hele vel kleiner: dezelfde regels als in de PDF.
-    papier.style.setProperty('zoom', a4 && breed < VEL.breed ? String(Math.floor((breed / VEL.breed) * 1000) / 1000) : '');
+    const a4 = zetBreedte(papier);
+    if (a4 === null) return;
     if (!a4) {
       papier.classList.remove('is-verdeeld');
       papier.style.removeProperty('--vellen');
-      plaats([]);
+      plaats([], null);
       if (vorigeVellen !== '') toon(null);
       vorigeVellen = '';
       return;
@@ -269,13 +294,14 @@ export function volgVellen(papier: HTMLElement, blad: HTMLElement, plaats: (b: B
     // De hoogte (--vellen) blijft staan tijdens het meten, anders springt de pagina.
     papier.classList.remove('is-verdeeld');
     const { breuken, vellen } = verdeel(blad);
-    plaats(breuken);
+    plaats(breuken, vellen);
     papier.classList.add('is-verdeeld');
     const laatste = vellen[vellen.length - 1];
     papier.style.setProperty('--vellen', px(laatste.top + laatste.hoogte));
     const nu = JSON.stringify(vellen);
     if (nu !== vorigeVellen) toon(vellen);
     vorigeVellen = nu;
+    klaar?.(vellen);
   };
   // Vóór de volgende keer tekenen, en nog eens als losse onderdelen (beelden, velden) bij zijn.
   const meet = () => {
@@ -292,6 +318,7 @@ export function volgVellen(papier: HTMLElement, blad: HTMLElement, plaats: (b: B
   meet();
   return {
     meet,
+    nu: doe,
     stop: () => {
       stil = true;
       cancelAnimationFrame(beeld);
@@ -349,12 +376,14 @@ export function plaatsInHtml(blad: HTMLElement, breuken: Breuk[]): void {
   }
 }
 
+// Bij het meten verdwijnt de ruimte tussen de vellen heel even. overflow-anchor staat daarom uit:
+// anders 'corrigeert' de browser de scrollstand met precies die ruimte en springt het beeld.
 // .is-a4 = het papier heeft vellen; .is-verdeeld = de ruimte ertussen telt mee (tijdens het
 // meten even niet). --vel-tussen is de kleur tussen twee vellen.
 export const VELLEN_CSS = `
 .ok-vel-regel, .ok-vel-rij { display: none; }
-.is-a4 { position: relative; box-sizing: border-box; width: 210mm !important; max-width: none !important; }
-.is-a4 .ok-blad { min-height: var(--vellen, 297mm) !important; --rand: ${(VEL.breed - PAST.breed) / 2}px; padding: 27mm var(--rand) 0; background: none; text-rendering: geometricPrecision; }
+.is-a4 { overflow-anchor: none; position: relative; box-sizing: border-box; width: 210mm !important; max-width: none !important; }
+.is-a4 .ok-blad { min-height: var(--vellen, 297mm) !important; --rand: ${VEL.zij}px; padding: 27mm var(--rand) 0; background: none; text-rendering: geometricPrecision; }
 .is-a4 .ok-blad.ProseMirror { white-space: pre-wrap; }
 .is-a4 .ok-vb { margin-block: -27mm 0; }
 .is-a4 .ok-blad .ok-pagina { height: 1px; margin-block: 0; border: 0; background: none; }
@@ -364,12 +393,13 @@ export const VELLEN_CSS = `
 .is-a4.is-verdeeld .ok-vel-regel { display: block; height: var(--vel); user-select: none; }
 .is-a4.is-verdeeld .ok-vel-rij { display: table-row; }
 .is-a4 .ok-blad .ok-vel-rij td { height: var(--vel); padding: 0; border-width: 0; background: none; }
-.ok-vellen { position: absolute; inset: 0; z-index: 1; pointer-events: none; user-select: none; font: 400 7.5pt/1.4 'Manrope', system-ui, sans-serif; color: #8c8981; }
+.ok-vellen { position: absolute; inset: 0; z-index: 1; pointer-events: none; user-select: none; }
 .ok-vellen > * { position: absolute; left: 0; right: 0; }
-.ok-vel-kop, .ok-vel-voet { padding: 0 22mm; background: #fff; }
-.ok-vel-kop { height: 27mm; }
-.ok-vel-kop > div { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; height: 19mm; padding-bottom: 2.4mm; border-bottom: .5pt solid #e2dfd8; }
-.ok-vel-kop img { display: block; width: 5.86mm; height: 5.92mm; }
-.ok-vel-voet { display: flex; align-items: center; justify-content: space-between; height: 21mm; }
+.ok-vellen > .ok-vel-kop, .ok-vellen > .ok-vel-voet { background: #fff; }
 .ok-vel-tussen { display: grid; place-items: center; height: ${VEL.tussen}px; background: var(--vel-tussen, #ebe7e2); font-size: 11px; color: var(--vel-tekst, transparent); }
+.is-a4.is-bladen { overflow: visible; background: none; }
+.is-bladen .ok-vel { overflow: clip; border-radius: 2px; }
+.is-bladen .ok-vel + .ok-vel { margin-top: ${VEL.tussen}px; }
+.is-a4.is-bladen .ok-blad { min-height: 0 !important; padding: 0; }
+.is-a4.is-bladen .ok-vb { margin: 0; }
 `;

@@ -6,6 +6,7 @@ import type { FeedStatus } from '@/lib/agenda/feed-status';
 import { BELTONEN, speelGeluid, useBeltoon, useMeldingen, zetBeltoon, zetMeldingen, type Beltoon } from '@/lib/agenda/meldingen';
 import { KLEUREN } from '@/lib/google-agenda/kern';
 import type { AgendaWijziging, ExternAccount, ExternAgenda, ExternStatus } from '@/lib/agenda/extern-types';
+import { Kies } from '@/components/Kies';
 
 // Welke agenda's je ziet. Twee plekken:
 //   - AgendaChips: een rij gekleurde knopjes boven de agenda (je eigen afspraken en je
@@ -742,7 +743,7 @@ function MeldingenInstelling() {
           {aan && (
             <label className="ag-kal-beltoon">
               <span>Geluid 10 minuten vooraf</span>
-              <select
+              <Kies
                 className="ag-veld"
                 value={beltoon}
                 onChange={(e) => {
@@ -756,7 +757,7 @@ function MeldingenInstelling() {
                     {b.label}
                   </option>
                 ))}
-              </select>
+              </Kies>
             </label>
           )}
           {aan && (
