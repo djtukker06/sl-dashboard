@@ -1,6 +1,21 @@
 import { ModuleKop } from '@/components/shell/ModuleKop';
 
-export function NietIngericht() {
+export function NietIngericht({ bestanden = false }: { bestanden?: boolean }) {
+  if (bestanden) {
+    return (
+      <>
+        <ModuleKop label="Bestanden" titel="Nieuw document" />
+        <div className="sl-inhoud dc">
+          <div className="db-melding db-melding-setup">
+            <p className="db-melding-titel">Documenten maken in Bestanden: nog niet ingericht</p>
+            <p className="db-melding-tekst">
+              Voer in Supabase (SQL Editor) <code>supabase/UITVOEREN_0054.sql</code> uit en ververs dan deze pagina. Documenten via E-sign werken intussen gewoon.
+            </p>
+          </div>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <ModuleKop label="E-sign" titel="Documenten" />

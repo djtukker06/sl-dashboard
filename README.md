@@ -14,7 +14,7 @@ je vanuit elke module terug naar het dashboard.
 | Agenda | `/agenda` | Taken op naam (popup: voor wie, deadline, urgentie, klant, project, subtaken) en afspraken in één agenda (week/maand), alleen wat op jouw naam staat; tab Uitgezet voor wat je bij een ander hebt uitgezet |
 | Planning | `/planning` | Strokenplanning: elk project een rij met stroken en mijlpalen over de weken, per project of per persoon, met deadlines, taken, dichte weken en dubbel geboekt; ook als blok op de project- en klantpagina en het dashboard |
 | Klanten & projecten | `/klanten`, `/projecten` | Simpel CRM/PM: klanten (lead/actief/afgerond) met contact, notities, projecten, open taken, facturen en prijsopgaven; projecten als bord of lijst (voorbereiding/bezig/wachten op goedkeuring/afgerond) met klant, deadline, eigenaar(s), taken met voortgang en een notitieveld |
-| Bestanden | `/bestanden` | De gedeelde Google Drive van Studio Levant: bladeren, slepen-uploaden (ook grote bestanden), mappen, hernoemen, prullenbak, zoeken, voorbeeld; een blok "Bestanden" op elke klant- en projectpagina; facturen, prijsopgaven en bonnetjes gaan er automatisch heen (zie "Google Drive") |
+| Bestanden | `/bestanden` | De gedeelde Google Drive van Studio Levant: bladeren, slepen-uploaden (ook grote bestanden), mappen, hernoemen, prullenbak, zoeken, voorbeeld, en documenten maken en bewerken met de editor van E-sign (de PDF staat in de map); een blok "Bestanden" op elke klant- en projectpagina; facturen, prijsopgaven en bonnetjes gaan er automatisch heen (zie "Google Drive") |
 | Boekhouding | `/boekhouding` | Kerncijfers en de keuze tussen **Facturen** (`/facturen`: facturen, prijsopgaven, klanten en PDF's, ongewijzigd) en **Bonnetjes & inkoopfacturen** (`/boekhouding/bonnetjes`), plus de boekhouding zelf: bank & boekingen, btw-aangifte per kwartaal, activa & afschrijvingen, rapporten & jaarrekening (zie `docs/BOEKHOUDING.md`) |
 | Account & mail | `/account` | Je profiel (naam, initialen, kleur, profielfoto), inboxen koppelen en beheren (alleen ik / hele team), 2FA-apparaten, wachtwoord wijzigen |
 | Beveiliging | `/beveiliging` | Alleen de eigenaar (met 2FA-sessie): wie heeft 2FA (en reset), audit-log, back-ups en keep-alive (zie "Tweestapsverificatie" en "Back-ups en keep-alive") |
@@ -109,6 +109,7 @@ bestand staat een controletabel (elke regel `ok`) en wie er toegang heeft.
 | `0051_wachtwoorden_delen.sql` | Wachtwoorden delen: `deel_links` (naam, status, geldigheid, foute pogingen, alleen de hash van het token) en `deel_geheimen` (de in de browser versleutelde inhoud). RLS aan, **geen policies en geen rechten** voor `anon`/`authenticated`. `deel_openen()` opent in één transactie maximaal één keer; triggers wissen de inhoud bij elke statuswissel, ook voor de service-role. Niet in de back-up. Uitvoeren: `supabase/UITVOEREN_0051.sql` |
 | `0052_scratchpad_mappen.sql` | Scratchpad: `notitie_mappen` (mappen in mappen, icoon, kleur, volgorde, optioneel aan een klant of project), `notitie_tags` en `notitie_tag_links`, en op `notities` de kolommen `map_id`, `kleur` en `links`. Alleen toevoegend: bestaande notities blijven precies zoals ze zijn. RLS: mappen en tags voor het hele team, tags op een privé-notitie alleen voor de maker. Een map verwijderen verwijdert nooit notities (trigger schuift ze door). Uitvoeren: `supabase/UITVOEREN_0052.sql`. De app werkt ook vóór 0052 (dan zonder mappen, tags en kleuren) |
 | `0053_planning.sql` | Strokenplanning: `planning_rijen` (hooguit één per project), `planning_stroken` en `planning_dicht`, met `planning_wijzigen()` (opslaan, rechten van de gebruiker) en `planning_importeren()` (eenmalig, alleen SQL Editor). Alleen toevoegend; RLS: het hele team. Uitvoeren: `supabase/UITVOEREN_0053.sql`. De app werkt ook vóór 0053 (dan zonder planning) |
+| `0054_documenten_in_bestanden.sql` | Documenten maken in Bestanden: `document_bestanden` (in welke map van Drive de PDF van een document staat, en welke versie). Eén nieuwe tabel, RLS aan, **geen policies**, alleen de server. Na 0024 en 0048. Uitvoeren: `supabase/UITVOEREN_0054.sql`. De app werkt ook vóór 0054 (dan met een melding bij Nieuw document in Bestanden) |
 | `0023_projectstatus.sql` | projectenbord: status `voorbereiding`/`bezig`/`wachten`/`afgerond` (`gepland` → `voorbereiding`, standaard `voorbereiding`), kolom `status_sinds` met trigger (zet "nu" bij elke statuswijziging; bestaande projecten krijgen hun laatste wijziging), indexen op status + status_sinds en deadline. RLS ongewijzigd |
 
 **Uitvoeren:** Supabase-dashboard → je project → **SQL Editor** → *New query* → plak het hele
@@ -603,6 +604,13 @@ team klaar onder **PDF downloaden**, met een bewijspagina (tijdstip, IP-adres, a
   met oranje, genummerde cirkels. Een document bewaart zichzelf als concept. Klantgegevens zijn
   *velden*: één keer invullen, overal goed. Tekst tussen `[haken]` is voorbeeldtekst; de editor
   telt wat er nog open staat.
+- **Echte A4-vellen.** De editor, de weergave en de ondertekenpagina verdelen de tekst over dezelfde
+  vellen als de PDF (`components/ondertekenen/vellen.ts`). Wijzig je de marges in `pdf-html.ts`, pas dan
+  de maten daar mee aan. Op een telefoon loopt de tekst gewoon door.
+- **Ook in Bestanden.** *Nieuw document* in een map (of bij een klant of project) opent dezelfde editor.
+  De tekst wordt tijdens het typen bewaard; de PDF in Drive volgt na 15 seconden rust en bij het sluiten
+  (`lib/ondertekenen/in-bestanden.ts`, migratie 0054). Zo'n document staat pas in de lijst van E-sign als
+  je het ter ondertekening verstuurt.
 - **Sjablonen** (`/documenten/sjablonen`). Ook elk sjabloon is zo te bewerken, voor het hele team.
   Een nieuw sjabloon begint als kopie van *Website analyse*. Van een ingebouwd sjabloon kun je het
   origineel terugzetten (`lib/ondertekenen/sjablonen/`). Verstuurde documenten veranderen nooit mee.

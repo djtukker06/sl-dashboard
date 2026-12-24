@@ -2206,6 +2206,18 @@ async function scenarioE() {
   await db.exec("delete from public.notitie_mappen; delete from public.notitie_tags");
   check((await db.query("select count(*)::int as n from public.notities where map_id is null")).rows[0].n === alleenN, "E: alle mappen en tags weg → alle notities er nog");
 
+  // 0054: documenten in Bestanden. Alleen de server; gaat mee weg met het document.
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0054.sql"), "UITVOEREN_0054.sql"), "E: UITVOEREN_0054 (1e keer)");
+  checkControle(await voerUit(db, lees("supabase/UITVOEREN_0054.sql"), "UITVOEREN_0054.sql (2x)"), "E: UITVOEREN_0054 (2e keer)");
+  const docB = (await db.query("insert into public.onderteken_documenten (sjabloon, titel) values ('leeg', 'In Bestanden') returning id")).rows[0].id;
+  await db.query("insert into public.document_bestanden (document_id, map_id, drive_file_id) values ($1, 'map1', 'pdf1')", [docB]);
+  for (const wie of ["anon", "indringer", "oudlid", "daniel", "mark"]) {
+    const r = await als(db, wie, "select * from public.document_bestanden");
+    check(geweigerd(r), `E: ${wie} leest document_bestanden niet rechtstreeks`, uitleg(r));
+  }
+  await db.query("delete from public.onderteken_documenten where id = $1", [docB]);
+  check((await db.query("select count(*)::int as n from public.document_bestanden")).rows[0].n === 0, "E: document weg → koppeling met Bestanden weg");
+
   // 0053: strokenplanning. Alleen toevoegend, voor het hele team, opslaan is alles of niets, en een
   // bestaande planning overzetten koppelt alleen aan een project als dat eenduidig is.
   const CRM = "select (select md5(string_agg(p::text, '|' order by id)) from public.projects p) as p, (select md5(string_agg(c::text, '|' order by id)) from public.clients c) as c, (select md5(string_agg(t::text, '|' order by id)) from public.tasks t) as t";

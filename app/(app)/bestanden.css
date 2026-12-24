@@ -54,6 +54,7 @@ th.bs-kol-grootte { text-align: right; }
 }
 .bs-naam:hover .bs-naam-tekst { text-decoration: underline; text-underline-offset: 3px; }
 .bs-naam-tekst { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-bewerkbaar { flex: none; font-size: 12px; font-weight: 500; color: var(--sl-muted); }
 .bs-type { flex: none; color: var(--sl-muted); }
 .bs-type.is-map { color: var(--sl-sand); }
 .bs-door { display: block; margin: -2px 0 2px 28px; font-size: 12px; color: var(--sl-faint); }
@@ -101,8 +102,9 @@ tr:hover .bs-acties, .bs-kaartje:hover .bs-acties, .bs-acties:focus-within { opa
 
 /* Blok op de klant-/projectpagina */
 .bs-verkenner.is-compact { gap: 10px; }
-.bs-blok-acties { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.bs-blok-acties .db-knop { margin-left: auto; }
+.bs-blok-acties { display: flex; align-items: center; gap: 8px 12px; }
+.bs-blok-acties { justify-content: flex-end; }
+.bs-blok-acties .db-kaart-link { margin-right: auto; }
 .is-compact .bs-tabel td { padding: 4px 4px; }
 .is-compact .bs-tabel tr:last-child td { border-bottom: 0; }
 .is-compact .bs-kol-datum { font-size: 12px; }

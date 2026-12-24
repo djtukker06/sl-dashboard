@@ -12,6 +12,8 @@ export interface DriveItem {
   link: string | null;
   /** User-id van wie het via het dashboard uploadde, anders null. */
   door: string | null;
+  /** Gemaakt met de editor in Bestanden: het document erachter (te bewerken tot het verstuurd is). */
+  document?: { id: string; bewerkbaar: boolean };
 }
 
 export interface Kruimel {

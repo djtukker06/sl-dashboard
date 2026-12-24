@@ -88,6 +88,14 @@ export function LadenScherm({ dashboard }: { dashboard?: React.ReactNode }) {
         </>
       );
     case 'bestanden':
+      if (tweede === 'document') {
+        return (
+          <>
+            <ModuleKop label={<LabelSkelet />} titel={<TitelSkelet />} />
+            <InhoudSkelet />
+          </>
+        );
+      }
       return (
         <>
           <ModuleKop label="Studio Levant · Google Drive" titel="Bestanden" />

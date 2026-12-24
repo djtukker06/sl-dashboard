@@ -297,7 +297,7 @@ const routes = (map) => fs.readdirSync(path.join(ROOT, map), { recursive: true }
 test("teamroutes via de teamcheck, openbare routes via ontvangerRoute", () => {
   const team = routes("app/api/documenten");
   const open = routes("app/api/ondertekenen");
-  assert.equal(team.length, 10);
+  assert.equal(team.length, 11);
   assert.equal(open.length, 6);
   for (const r of team) for (const [, fn] of lees(r).matchAll(/export const (?:GET|POST|PATCH|PUT|DELETE) = (\w+)/g)) assert.ok(["teamlidRoute", "documentRoute", "sjabloonRoute"].includes(fn), r);
   for (const r of open) for (const [, fn] of lees(r).matchAll(/export const (?:GET|POST|PATCH|PUT|DELETE) = (\w+)/g)) assert.equal(fn, "ontvangerRoute", r);
@@ -311,6 +311,26 @@ test("proxy: alleen exacte tokenpaden zonder sessie", () => {
   const t = "A".repeat(43);
   for (const ja of [`/ondertekenen/${t}`, ...["code", "verifieer", "bekeken", "ondertekenen", "pdf", `beeld/${"0a".repeat(32)}.png`].map((a) => `/api/ondertekenen/${t}/${a}`)]) assert.ok(vrij(ja), ja);
   for (const nee of ["/ondertekenen", "/ondertekenen/", `/ondertekenen/${t}/x`, `/ondertekenen/${t}x`, `/api/ondertekenen/${t}`, `/api/ondertekenen/${t}/anders`, `/api/ondertekenen/${t}/beeld/x.png`, `/api/ondertekenen/${t}/beeld/${"0a".repeat(32)}.svg`, `/api/documenten/beelden/${"0a".repeat(32)}.png`, "/api/documenten", "/documenten", `/x/ondertekenen/${t}`]) assert.ok(!vrij(nee), nee);
+});
+test("vellen op het scherm: zelfde maten als de PDF", () => {
+  const v = lees("components/ondertekenen/vellen.ts");
+  const pdf = lees("lib/ondertekenen/pdf-html.ts");
+  assert.ok(pdf.includes("@page { size: A4; margin: 27mm 22mm 21mm;"), "marges van de PDF gewijzigd: pas VEL, PAST en VELLEN_CSS in vellen.ts mee aan");
+  assert.ok(v.includes("breed: 210 * MM, hoog: 297 * MM, boven: 27 * MM") && v.includes("height: 21mm"));
+  // 166 x 249 mm, plus de halve pixel die Chrome bij het afdrukken overhoudt.
+  const [, b, h] = /PAST = \{ breed: ([\d.]+), hoog: ([\d.]+) \}/.exec(v).map(Number);
+  assert.ok(b - (166 * 96) / 25.4 > 0 && b - (166 * 96) / 25.4 < 1 && h - (249 * 96) / 25.4 > 0 && h - (249 * 96) / 25.4 < 1);
+});
+test("documenten in Bestanden: migratie 0054 is alleen toevoegend en alleen voor de server", () => {
+  const m = lees("supabase/migrations/0054_documenten_in_bestanden.sql");
+  assert.equal(m, lees("supabase/UITVOEREN_0054.sql"));
+  assert.ok(!/\b(drop|alter table (?!public\.document_bestanden)|delete from|update public|create policy)\b/i.test(m.replace(/--.*$/gm, "")));
+  assert.ok(m.includes("enable row level security") && m.includes("revoke all on public.document_bestanden from anon, authenticated"));
+  // Alleen binnen de map Studio Levant, en geen document zonder geldige map.
+  const s = lees("lib/ondertekenen/in-bestanden.ts");
+  assert.ok(s.includes("doelMap(await verbind(lid.bewijs), plek, true, isUuid)") && s.includes("await binnen(v, rij.map_id)"));
+  const r = lees("app/api/documenten/route.ts");
+  assert.ok(r.indexOf("mapVoor(") < r.indexOf("maakConcept(lid"));
 });
 test("browsercode krijgt geen sleutels of servermodules", () => {
   for (const f of fs.readdirSync(path.join(ROOT, "components", "ondertekenen"), { recursive: true }).filter((x) => /\.tsx?$/.test(x))) {

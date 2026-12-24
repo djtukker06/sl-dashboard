@@ -51,7 +51,7 @@
 .dc-bedrag { position: relative; }
 .dc-bedrag::before { content: '€'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--sl-muted); }
 .dc-bedrag .ag-veld { padding-left: 30px; font-variant-numeric: tabular-nums; }
-.dc-papier { container: papier / inline-size; max-width: 210mm; width: 100%; margin: 0 auto; overflow: clip; border-radius: 3px; background: #fff; }
+.dc-papier { --vel-tussen: var(--sl-bg); container: papier / inline-size; max-width: 210mm; width: 100%; margin: 0 auto; overflow: clip; border-radius: 3px; background: #fff; }
 
 /* ---------- document met zijpaneel ---------- */
 .dc-detail { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 40px; align-items: start; }
@@ -140,7 +140,7 @@
 .de-weg { color: var(--sl-danger); }
 
 .de-tafel { padding: 48px clamp(12px, 3vw, 40px) 80px; background: color-mix(in srgb, var(--sl-panel) 70%, #000); }
-.de-papier { container: papier / inline-size; width: 100%; max-width: 210mm; margin: 0 auto; overflow: clip; background: #fff; border-radius: 2px; }
+.de-papier { --vel-tussen: color-mix(in srgb, var(--sl-panel) 70%, #000); --vel-tekst: var(--sl-muted); container: papier / inline-size; width: 100%; max-width: 210mm; margin: 0 auto; overflow: clip; background: #fff; border-radius: 2px; }
 .de-laden { min-height: 297mm; }
 .de-papier .ProseMirror { min-height: 297mm; outline: none; caret-color: #1f1f1f; }
 .de-papier .ProseMirror ::selection { background: #cfdff2; }
@@ -157,9 +157,11 @@
 .ok-vb .de-veld.is-leeg { background: #4a3c26; color: #f0d9b1; }
 .de-papier .de-gekozen, .de-papier .ProseMirror-selectednode:is(hr, .ok-kolommen, .ok-balken) { outline: 2px solid #5b8ac2; outline-offset: 4px; }
 .de-papier .ProseMirror-selectednode:is(.node-inhoudsopgave, .node-ondertekening, .node-beeld) { outline: none; }
-/* Einde van een pagina, en waar de volgende begint. */
-.de-papier .ok-pagina { position: relative; height: 22px; margin-block: 12mm; border: 0; background: color-mix(in srgb, var(--sl-panel) 70%, #000); cursor: pointer; }
-.de-papier .ok-pagina::after { content: 'Nieuwe pagina'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: var(--sl-muted); }
+/* Een zelf gezet pagina-einde. Op een breed scherm staan er echte vellen (vellen.ts) en is dit
+   de lege ruimte tot het volgende vel; op een telefoon een balk. */
+.de-papier .ok-pagina { cursor: pointer; }
+.de-papier:not(.is-a4) .ok-pagina { position: relative; height: 22px; margin-block: 12mm; border: 0; background: var(--vel-tussen); }
+.de-papier:not(.is-a4) .ok-pagina::after { content: 'Nieuwe pagina'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: var(--sl-muted); }
 .de-papier .ok-pagina.ProseMirror-selectednode { outline: 2px solid #5b8ac2; outline-offset: -2px; }
 .de-papier .ok-kolom { min-height: 3em; }
 .de-papier .ok-kolom-gewoon { outline: 1px dashed transparent; outline-offset: 5px; transition: outline-color .15s; }

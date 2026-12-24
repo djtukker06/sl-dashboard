@@ -237,6 +237,7 @@ export const TABELLEN: TabelDef[] = [
   { naam: 'onderteken_toegang', pk: ['document_id'], alleenToevoegen: true },
   { naam: 'onderteken_gebeurtenissen', pk: ['id'], alleenToevoegen: true },
   { naam: 'onderteken_sjablonen', pk: ['id'] },
+  { naam: 'document_bestanden', pk: ['document_id'] },
   { naam: 'calendar_events', pk: ['id'] },
   { naam: 'event_attendees', pk: ['event_id', 'user_id'] },
   { naam: 'tasks', pk: ['id'] },

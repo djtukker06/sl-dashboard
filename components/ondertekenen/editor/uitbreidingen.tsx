@@ -12,6 +12,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { HAKEN, veiligeUrl } from '@/lib/ondertekenen/doc';
 import { BeeldKnoop } from './BeeldKnoop';
 import { OndertekeningKnoop, OpgaveKnoop, VeldKnoop } from './Knopen';
+import { Vellen } from './vellen-plugin';
 
 // De bouwstenen van de editor. Namen, attributen en toegestane inhoud zijn dezelfde als in
 // lib/ondertekenen/doc.ts (de server laat niets anders door) en de klassen dezelfde als in
@@ -333,7 +334,8 @@ export const UITBREIDINGEN = [
     showOnlyCurrent: true,
     placeholder: ({ node }) => (node.type.name === 'heading' ? 'Kop' : node.type.name === 'vbTitel' ? 'Titel' : node.type.name === 'paragraph' ? 'Typ hier je tekst' : '')
   }),
-  Voorbeeldtekst
+  Voorbeeldtekst,
+  Vellen
 ];
 
 /** Voegt een blok toe op de plek van de cursor, altijd buiten kolommen, lijsten en tabellen. */

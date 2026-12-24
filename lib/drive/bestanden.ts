@@ -37,9 +37,30 @@ export async function uploaders(v: Verbinding, ids: string[]): Promise<Map<strin
   return uit;
 }
 
+/** Welke bestanden met de editor zijn gemaakt (document_bestanden, migratie 0054). */
+export async function documentenBij(v: Verbinding, ids: string[]): Promise<Map<string, DriveItem['document']>> {
+  const uit = new Map<string, DriveItem['document']>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await v.service
+      .from('document_bestanden')
+      .select('drive_file_id, document_id, doc:onderteken_documenten(status)')
+      .in('drive_file_id', ids.slice(i, i + 200));
+    if (error) break; // vóór 0054: gewone bestanden
+    for (const r of (data ?? []) as unknown as { drive_file_id: string; document_id: string; doc: { status: string } | null }[]) {
+      uit.set(r.drive_file_id, { id: r.document_id, bewerkbaar: r.doc?.status === 'concept' });
+    }
+  }
+  return uit;
+}
+
 async function metUploaders(v: Verbinding, lijst: DriveBestand[]): Promise<DriveItem[]> {
-  const door = await uploaders(v, lijst.filter((b) => b.mimeType !== MAP_MIME).map((b) => b.id));
-  return lijst.map((b) => naarItem(b, door.get(b.id) ?? null));
+  const ids = lijst.filter((b) => b.mimeType !== MAP_MIME).map((b) => b.id);
+  const pdfs = lijst.filter((b) => b.mimeType === 'application/pdf').map((b) => b.id);
+  const [door, documenten] = await Promise.all([uploaders(v, ids), documentenBij(v, pdfs)]);
+  return lijst.map((b) => {
+    const document = documenten.get(b.id);
+    return { ...naarItem(b, door.get(b.id) ?? null), ...(document && { document }) };
+  });
 }
 
 /** Broodkruimel van de root tot en met deze map. */
