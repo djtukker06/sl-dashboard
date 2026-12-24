@@ -33,11 +33,26 @@ export interface Opzet {
   doc: Knoop;
 }
 
+/** Hier begint vanzelf een nieuw vel: vóór de knoop op pad `p`, of erin na `o` tekens (of regels). */
+export interface Breekpunt {
+  p: number[];
+  o?: number;
+}
+
+/** De pagina's zoals de editor ze liet zien (lib/ondertekenen/indeling.ts). */
+export interface Indeling {
+  breuken: Breekpunt[];
+  /** Vellen die hoger zijn dan een A4, geteld vanaf 0. */
+  lang?: number[];
+}
+
 /** De volledige tekst zoals de ontvanger hem ziet; bij versturen vastgelegd met een sha256. */
 export interface Inhoud extends Opzet {
   versie: 2;
   /** Per gebruikt veld de waarde zoals hij in de tekst staat. */
   waarden: Waarden;
+  /** Ontbreekt bij oude documenten en als het laatst op een telefoon is bewerkt. */
+  indeling?: Indeling;
 }
 
 // ---------- velden en sjablonen ----------

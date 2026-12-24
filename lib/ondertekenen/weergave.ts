@@ -1,4 +1,5 @@
 import { hoofdkoppen, KLEUREN, MATEN } from './doc';
+import { inVellen, VEL, type Deel } from './indeling';
 import { handtekeningSvg } from './kern';
 import type { Handtekening, Inhoud, Knoop, Markering } from './model';
 import { veldLabel } from './velden';
@@ -32,6 +33,8 @@ export interface WeergaveOpties {
   paginas?: ReadonlyMap<string, number> | null;
   /** Lege velden en screenshotvakken tonen: alleen in een concept. */
   concept?: boolean;
+  /** Opbouwen als losse A4-vellen, volgens de indeling van de editor (als die er is). */
+  vel?: { koptekst: string; voet: string; beeldmerk: string };
 }
 
 const getal = (v: unknown, anders: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : anders);
@@ -44,6 +47,12 @@ const lijn = (a: Knoop['attrs']): string => (['center', 'right', 'justify'].incl
 export function documentHtml(inhoud: Inhoud, o: WeergaveOpties): string {
   const tekstVan = (k: Knoop): string => (k.type === 'text' ? (k.text ?? '') : k.type === 'veld' ? (inhoud.waarden[k.attrs!.id as string] ?? '') : ' ');
   const koppen = hoofdkoppen(inhoud.doc, tekstVan);
+  const bladen = o.vel && inhoud.indeling ? inVellen(inhoud.doc, inhoud.indeling) : null;
+  const deelVan = (k: Knoop): Deel | undefined => bladen?.delen.get(k);
+  /** Klassen voor een alinea of lijstpunt dat over twee vellen loopt. */
+  const gedeeld = (k: Knoop) => [deelVan(k)?.vervolg && 'ok-vervolg', deelVan(k)?.gaatDoor && 'ok-gaatdoor'];
+  const kopId = (k: Knoop) => (deelVan(k)?.vervolg ? undefined : koppen.alle.get(deelVan(k)?.bron ?? k));
+  const paginas = bladen ? new Map(bladen.vellen.flatMap((v, i) => v.knopen.flatMap((k) => (kopId(k) ? [[kopId(k)!, i + 1] as const] : [])))) : o.paginas;
 
   function veld(id: string): string {
     const w = inhoud.waarden[id];
@@ -83,12 +92,13 @@ export function documentHtml(inhoud: Inhoud, o: WeergaveOpties): string {
     return `<figure class="ok-beeld"${stijl}><img src="${esc(o.beeld(String(a.naam)))}" alt="${esc(String(a.alt ?? ''))}">${merken}</figure>`;
   }
 
-  function opgave(): string {
+  function opgave(k: Knoop): string {
     if (!koppen.opgave.length) return '';
     return `<nav class="ok-opgave">${koppen.opgave
+      .slice(...(deelVan(k)?.regels ?? [0]))
       .map(
         (r) =>
-          `<a href="#${r.id}"><span class="ok-opgave-nr">${r.nummer ?? ''}</span><span>${esc(r.tekst)}</span>${o.paginas?.has(r.id) ? `<span class="ok-opgave-pg">${o.paginas.get(r.id)}</span>` : ''}</a>`
+          `<a href="#${r.id}"><span class="ok-opgave-nr">${r.nummer ?? ''}</span><span>${esc(r.tekst)}</span>${paginas?.has(r.id) ? `<span class="ok-opgave-pg">${paginas.get(r.id)}</span>` : ''}</a>`
       )
       .join('')}</nav>`;
   }
@@ -109,18 +119,18 @@ export function documentHtml(inhoud: Inhoud, o: WeergaveOpties): string {
     const a = k.attrs ?? {};
     switch (k.type) {
       case 'paragraph':
-        return `<p${klas(['klein', 'label', 'kolomkop', 'kolomkop-groen'].includes(a.stijl as string) && `ok-st-${a.stijl}`)}${lijn(a)}>${regels(k) || '<br>'}</p>`;
+        return `<p${klas(['klein', 'label', 'kolomkop', 'kolomkop-groen'].includes(a.stijl as string) && `ok-st-${a.stijl}`, ...gedeeld(k))}${lijn(a)}>${regels(k) || '<br>'}</p>`;
       case 'heading': {
         const n = a.level === 1 || a.level === 3 ? a.level : 2;
-        const id = koppen.alle.get(k);
-        return `<h${n}${id ? ` id="${id}"` : ''}${klas(a.nummer === true && 'ok-nr')}${lijn(a)}>${regels(k)}</h${n}>`;
+        const id = kopId(k);
+        return `<h${n}${id ? ` id="${id}"` : ''}${klas(a.nummer === true && !deelVan(k)?.vervolg && 'ok-nr', ...gedeeld(k))}${lijn(a)}>${regels(k)}</h${n}>`;
       }
       case 'bulletList':
         return `<ul>${kinderen(k)}</ul>`;
       case 'orderedList':
         return `<ol${klas(a.stijl === 'markering' && 'ok-merklijst')}${getal(a.start, 1) > 1 ? ` start="${getal(a.start, 1)}" style="counter-reset:punt ${getal(a.start, 1) - 1}"` : ''}>${kinderen(k)}</ol>`;
       case 'listItem':
-        return `<li>${kinderen(k)}</li>`;
+        return `<li${klas(deelVan(k)?.vervolg && 'ok-vervolg')}>${kinderen(k)}</li>`;
       case 'blockquote':
         return `<blockquote>${kinderen(k)}</blockquote>`;
       case 'horizontalRule':
@@ -151,7 +161,7 @@ export function documentHtml(inhoud: Inhoud, o: WeergaveOpties): string {
       case 'pagina':
         return '<div class="ok-pagina"></div>';
       case 'inhoudsopgave':
-        return opgave();
+        return opgave(k);
       case 'ondertekening':
         return ondertekening();
       case 'voorblad':
@@ -171,6 +181,19 @@ export function documentHtml(inhoud: Inhoud, o: WeergaveOpties): string {
     }
   }
 
+  if (bladen) {
+    const { koptekst, voet, beeldmerk } = o.vel!;
+    return `<article class="ok-blad ok-bladen">${bladen.vellen
+      .map(
+        (v, i) =>
+          `<section${klas('ok-vel', v.auto && 'is-auto', v.lang && 'is-lang', v.voorblad && 'is-voorblad')}><div class="ok-vel-in">${v.knopen.map(blok).join('')}</div>${
+            v.voorblad
+              ? ''
+              : `<div class="ok-vel-kop"><div><img src="${esc(beeldmerk)}" alt=""><span>${esc(koptekst)}</span></div></div><div class="ok-vel-voet"><span>${esc(voet)}</span><span>${i + 1}</span></div>`
+          }</section>`
+      )
+      .join('')}</article>`;
+  }
   return `<article class="ok-blad">${kinderen(inhoud.doc)}</article>`;
 }
 
@@ -276,6 +299,27 @@ export const DOCUMENT_CSS = `
 .ok-vb .ok-leeg { background: #4a3c26; color: #f0d9b1; }
 .ok-pagina { height: 0; margin: 14mm calc(var(--rand) * -1); border-top: 1px solid #d8d4cc; }
 .ok-blad .ok-pagina + h1, .ok-blad .ok-vb + h1 { margin-top: 0; }
+
+.ok-bladen { --rand: ${VEL.zij}px; max-width: none; padding: 0; background: none; text-rendering: geometricPrecision; }
+.ok-vel { position: relative; width: 210mm; height: 297mm; padding: 27mm var(--rand) 0; background: #fff; }
+.ok-vel.is-lang { height: auto; min-height: 297mm; padding-bottom: ${VEL.onder}px; }
+.ok-vel.is-voorblad { padding: 0; }
+.ok-bladen .ok-vb { height: 297mm; margin: 0; }
+.ok-vel.is-lang .ok-vb { height: auto; }
+.ok-vel.is-auto > .ok-vel-in > :first-child { margin-top: 0 !important; }
+.ok-blad .ok-vervolg { margin-top: 0; }
+.ok-blad .ok-gaatdoor { text-align-last: auto; }
+.ok-blad .ok-gaatdoor[style*='justify'] { text-align-last: justify; }
+.ok-blad li.ok-vervolg { counter-increment: none; }
+.ok-blad li.ok-vervolg::before { content: none; }
+.ok-vel-kop, .ok-vel-voet { font: 400 7.5pt/1.4 'Manrope', system-ui, sans-serif; color: #8c8981; padding: 0 22mm; }
+.ok-vel-kop { height: 27mm; }
+.ok-vel-kop > div { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; height: 19mm; padding-bottom: 2.4mm; border-bottom: .5pt solid #e2dfd8; }
+.ok-vel-kop img { display: block; width: 5.86mm; height: 5.92mm; }
+.ok-vel-voet { display: flex; align-items: center; justify-content: space-between; height: 21mm; }
+.ok-vel > .ok-vel-kop, .ok-vel > .ok-vel-voet { position: absolute; left: 0; right: 0; }
+.ok-vel > .ok-vel-kop { top: 0; }
+.ok-vel > .ok-vel-voet { bottom: 0; }
 @container papier (max-width: 620px) {
   .ok-blad { --rand: 20px; padding-block: 32px; font-size: 15px; }
   .ok-blad h1 { font-size: 1.55em; }

@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { api } from '@/lib/beveiliging/client';
 import { markeerWelkom } from '@/lib/shell/welkom';
+import { Kies } from '@/components/Kies';
 
 // De code bij het inloggen (/login/2fa). Na een goede code een volledige paginalading naar
 // `vervolg` (de cookies staan dan op aal2), met de welkomstanimatie.
@@ -35,13 +36,13 @@ export function TfaCode({ vervolg, factoren }: { vervolg: string; factoren: { id
       {factoren.length > 1 && (
         <label>
           Apparaat
-          <select value={factorId} onChange={(e) => setFactorId(e.target.value)}>
+          <Kies value={factorId} onChange={(e) => setFactorId(e.target.value)}>
             {factoren.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.naam}
               </option>
             ))}
-          </select>
+          </Kies>
         </label>
       )}
       <label>

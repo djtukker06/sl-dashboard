@@ -8,6 +8,7 @@ import { korteDatum } from '@/lib/boekhouding/kern/periode';
 import type { AfschriftFormaat, Kolommapping } from '@/lib/boekhouding/kern/bankimport';
 import { SOORT_LABELS, type BoekingSoort, type Stamdata } from '@/lib/boekhouding/model';
 import { BkApiFout, bkApi } from '@/lib/boekhouding/client';
+import { Kies } from '@/components/Kies';
 
 type Status = 'nieuw' | 'dubbel' | 'vergrendeld' | 'buiten_bereik';
 
@@ -154,7 +155,7 @@ export function ImportWizard({ stam, voorbeelden }: { stam: Stamdata; voorbeelde
   const kolomKeuze = (label: string, waarde: number | null, zet: (v: number | null) => void, optioneel = true) => (
     <label className="bh-veld">
       <span className="bh-label">{label}</span>
-      <select className="ag-veld" value={waarde === null ? '' : String(waarde)} onChange={(e) => zet(e.target.value === '' ? null : Number(e.target.value))}>
+      <Kies className="ag-veld" value={waarde === null ? '' : String(waarde)} onChange={(e) => zet(e.target.value === '' ? null : Number(e.target.value))}>
         {optioneel && <option value="">—</option>}
         {(vb?.kolommen ?? []).map((k, i) => (
           <option key={i} value={i}>
@@ -162,7 +163,7 @@ export function ImportWizard({ stam, voorbeelden }: { stam: Stamdata; voorbeelde
             {vb?.voorbeeld[0]?.[i] ? ` — ${vb.voorbeeld[0][i].slice(0, 28)}` : ''}
           </option>
         ))}
-      </select>
+      </Kies>
     </label>
   );
 
@@ -181,7 +182,7 @@ export function ImportWizard({ stam, voorbeelden }: { stam: Stamdata; voorbeelde
         <div className="bh-import-kies">
           <label className="bh-veld">
             <span className="bh-label">Rekening</span>
-            <select
+            <Kies
               className="ag-veld"
               value={rekeningId}
               onChange={(e) => {
@@ -195,7 +196,7 @@ export function ImportWizard({ stam, voorbeelden }: { stam: Stamdata; voorbeelde
                   {r.standaard ? ' (standaard)' : ''}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
           <label className="bh-import-bestand">
             <input ref={invoer} type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(e) => void kies(e.target.files?.[0])} />
@@ -233,7 +234,7 @@ export function ImportWizard({ stam, voorbeelden }: { stam: Stamdata; voorbeelde
             </div>
             <label className="bh-veld bh-import-formaat">
               <span className="bh-label">Formaat</span>
-              <select
+              <Kies
                 className="ag-veld"
                 value={formaat}
                 onChange={(e) => {
@@ -246,7 +247,7 @@ export function ImportWizard({ stam, voorbeelden }: { stam: Stamdata; voorbeelde
                 <option value="regiobank">RegioBank</option>
                 <option value="revolut">Revolut</option>
                 <option value="generiek">Zelf kolommen kiezen</option>
-              </select>
+              </Kies>
             </label>
           </header>
 

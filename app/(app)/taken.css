@@ -293,7 +293,7 @@
   .tk-voet .ag-paneel-acties { flex: 1; justify-content: flex-end; }
   .tk-toetsen { display: none; }
   .tk-deadline { grid-template-columns: 1fr 1fr; }
-  .tk-deadline select { grid-column: 1 / -1; }
+  .tk-deadline .kies { grid-column: 1 / -1; }
   .tk-velden .ag-velden-2 { grid-template-columns: 1fr; }
   .tk-sub-acties { opacity: 1; }
   .tk-nog-een { display: none; }

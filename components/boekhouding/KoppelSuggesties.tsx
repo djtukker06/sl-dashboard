@@ -138,23 +138,24 @@ export function KoppelSuggesties({
           ) : (
             <div className="bh-koppel-kies">
               <input className="ag-veld" value={zoek} onChange={(e) => setZoek(e.target.value)} placeholder={info.bron === 'factuur' ? 'Zoek op nummer, klant of bedrag' : 'Zoek op leverancier of bedrag'} autoFocus />
-              <select
-                className="ag-veld"
-                value={keuze}
-                onChange={(e) => {
-                  setKeuze(e.target.value);
-                  const k = info.kandidaten.find((x) => x.id === e.target.value);
-                  if (k) setBedrag(centenNaarInvoer(Math.sign(info.rest) * Math.min(Math.abs(info.rest), Math.abs(k.open))));
-                }}
-                aria-label={`Kies een ${docNaam}`}
-                size={Math.min(6, Math.max(2, lijst.length))}
-              >
+              <div className="bh-koppel-lijst" role="group" aria-label={`Kies een ${docNaam}`}>
                 {lijst.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.titel} · {k.sub} · {korteDatum(k.datum)} · open {formatCenten(k.open)}
-                  </option>
+                  <button
+                    key={k.id}
+                    type="button"
+                    className="kies-optie"
+                    aria-pressed={keuze === k.id}
+                    onClick={() => {
+                      setKeuze(k.id);
+                      setBedrag(centenNaarInvoer(Math.sign(info.rest) * Math.min(Math.abs(info.rest), Math.abs(k.open))));
+                    }}
+                  >
+                    <span>
+                      {k.titel} · {k.sub} · {korteDatum(k.datum)} · open {formatCenten(k.open)}
+                    </span>
+                  </button>
                 ))}
-              </select>
+              </div>
               {gekozen && (
                 <div className="bh-koppel-kies-voet">
                   <label className="bh-veld">

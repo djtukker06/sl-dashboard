@@ -20,6 +20,7 @@ import {
 } from '@/lib/boekhouding/kern/aangifte';
 import type { BtwControle } from '@/lib/boekhouding/kern/btw-controles';
 import { BkApiFout, bkApi } from '@/lib/boekhouding/client';
+import { Kies } from '@/components/Kies';
 
 export interface PostRij {
   id: string;
@@ -352,13 +353,13 @@ export function AangifteApp({ view: v }: { view: AangifteView }) {
                       {v.rekeningen.length > 1 && (
                         <label className="bh-veld">
                           <span className="bh-label">Rekening</span>
-                          <select className="ag-veld" value={betaalRekening} onChange={(e) => setBetaalRekening(e.target.value)}>
+                          <Kies className="ag-veld" value={betaalRekening} onChange={(e) => setBetaalRekening(e.target.value)}>
                             {v.rekeningen.map((r) => (
                               <option key={r.id} value={r.id}>
                                 {r.naam}
                               </option>
                             ))}
-                          </select>
+                          </Kies>
                         </label>
                       )}
                       <button type="button" className="db-knop db-knop-primair" onClick={betaal} disabled={bezig || !betaalDatum}>

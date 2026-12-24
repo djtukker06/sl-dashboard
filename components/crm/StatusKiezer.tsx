@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useToast } from '@/components/agenda/Toast';
+import { Kies } from '@/components/Kies';
 import { crmApi } from './CrmDialoog';
 
 /**
@@ -68,7 +69,7 @@ export function StatusKiezer({
   }
 
   return (
-    <select
+    <Kies
       className={`ag-veld kp-status kp-status-${status}`}
       aria-label={label}
       value={status}
@@ -80,6 +81,6 @@ export function StatusKiezer({
           {l}
         </option>
       ))}
-    </select>
+    </Kies>
   );
 }

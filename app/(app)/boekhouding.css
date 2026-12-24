@@ -368,8 +368,8 @@ a.bh-saldo:hover { border-color: #4a4847; background: var(--sl-raise); }
 .bh-koppel-noot { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--sl-muted); }
 .bh-koppel-zelf { justify-self: start; }
 .bh-koppel-kies { display: grid; gap: 8px; }
-.bh-koppel-kies select[size] { padding: 4px; }
-.bh-koppel-kies select option { padding: 6px 8px; border-radius: 3px; }
+.bh-koppel-lijst { max-height: 220px; overflow-y: auto; padding: 4px; border: 1px solid var(--sl-line); border-radius: var(--sl-r); background: var(--sl-bg); }
+.bh-koppel-lijst:empty { display: none; }
 .bh-koppel-kies-voet { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .bh-koppel-kies-voet .bh-veld { width: 140px; }
 

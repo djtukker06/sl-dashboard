@@ -7,6 +7,7 @@ import { centenNaarInvoer, formatCenten, naarCenten, type Centen } from '@/lib/b
 import { BTW_LABELS, type BtwCode } from '@/lib/boekhouding/kern/btw';
 import { korteDatum, type Datum } from '@/lib/boekhouding/kern/periode';
 import type { Grootboekrekening, Instellingen, Vennoot } from '@/lib/boekhouding/model';
+import { Kies } from '@/components/Kies';
 
 // Instellingen (stap 4): bedrijfsgegevens, winstverdeling, eigen categorieën en het memoriaal
 // (beginbalans en correcties). Elk blok slaat los op via /api/boekhouding/instellingen/**.
@@ -177,20 +178,20 @@ export function GrootboekBeheer({ grootboek }: { grootboek: Grootboekrekening[] 
             </label>
             <label className="bh-veld">
               <span className="bh-label">Soort</span>
-              <select className="ag-veld" value={nieuw.soort} onChange={(e) => setNieuw({ ...nieuw, soort: e.target.value as 'kosten' | 'opbrengst' })}>
+              <Kies className="ag-veld" value={nieuw.soort} onChange={(e) => setNieuw({ ...nieuw, soort: e.target.value as 'kosten' | 'opbrengst' })}>
                 <option value="kosten">Kosten</option>
                 <option value="opbrengst">Opbrengst</option>
-              </select>
+              </Kies>
             </label>
             <label className="bh-veld">
               <span className="bh-label">Standaard btw</span>
-              <select className="ag-veld" value={nieuw.btw} onChange={(e) => setNieuw({ ...nieuw, btw: e.target.value as BtwCode | '' })}>
+              <Kies className="ag-veld" value={nieuw.btw} onChange={(e) => setNieuw({ ...nieuw, btw: e.target.value as BtwCode | '' })}>
                 {(['21', '9', '0', 'geen', 'eu_dienst', 'buiten_eu', 'verlegd_nl'] as BtwCode[]).map((c) => (
                   <option key={c} value={c}>
                     {nieuw.soort === 'kosten' ? BTW_LABELS[c].uitgave : BTW_LABELS[c].inkomst}
                   </option>
                 ))}
-              </select>
+              </Kies>
             </label>
           </div>
           <div className="bh-rek-form-voet">
@@ -333,10 +334,10 @@ export function MemoriaalBeheer({
             </label>
             <label className="bh-veld">
               <span className="bh-label">Soort</span>
-              <select className="ag-veld" value={concept.soort} onChange={(e) => setConcept({ ...concept, soort: e.target.value as 'beginbalans' | 'correctie' })}>
+              <Kies className="ag-veld" value={concept.soort} onChange={(e) => setConcept({ ...concept, soort: e.target.value as 'beginbalans' | 'correctie' })}>
                 <option value="correctie">Correctie</option>
                 <option value="beginbalans">Beginbalans</option>
-              </select>
+              </Kies>
             </label>
           </div>
           <div className="bh-mem-invoer" role="group" aria-label="Regels">
@@ -348,14 +349,14 @@ export function MemoriaalBeheer({
             </div>
             {concept.regels.map((r, i) => (
               <div key={i} className="bh-mem-invoer-rij">
-                <select className="ag-veld" value={r.grootboek} onChange={(e) => zetRegel(i, { grootboek: e.target.value })} aria-label={`Rekening regel ${i + 1}`}>
+                <Kies className="ag-veld" value={r.grootboek} onChange={(e) => zetRegel(i, { grootboek: e.target.value })} aria-label={`Rekening regel ${i + 1}`}>
                   <option value="">Kies een rekening…</option>
                   {rekeningen.map((g) => (
                     <option key={g.code} value={g.code}>
                       {g.code} · {g.naam}
                     </option>
                   ))}
-                </select>
+                </Kies>
                 <input className="ag-veld bh-r" inputMode="decimal" value={r.debet} onChange={(e) => zetRegel(i, { debet: e.target.value, credit: e.target.value ? '' : r.credit })} placeholder="0,00" aria-label={`Debet regel ${i + 1}`} />
                 <input className="ag-veld bh-r" inputMode="decimal" value={r.credit} onChange={(e) => zetRegel(i, { credit: e.target.value, debet: e.target.value ? '' : r.debet })} placeholder="0,00" aria-label={`Credit regel ${i + 1}`} />
                 <button type="button" className="ag-link-knop" onClick={() => setConcept({ ...concept, regels: concept.regels.filter((_, n) => n !== i) })} disabled={concept.regels.length <= 2} aria-label={`Regel ${i + 1} weghalen`}>

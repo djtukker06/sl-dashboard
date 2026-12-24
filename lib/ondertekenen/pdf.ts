@@ -20,7 +20,8 @@ export async function maakPdf(invoer: Omit<PdfInvoer, 'letters' | 'paginas'>): P
       return Buffer.from(await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true }));
     };
     const pdf = await render(null);
-    if (!metOpgave) return pdf;
+    // Met een indeling staan de paginanummers al vast.
+    if (!metOpgave || invoer.inhoud.indeling) return pdf;
     // Paginanummers in de inhoudsopgave: pas bekend na de eerste keer. Ze staan op een eigen
     // plek in de regel, dus de tweede keer verschuift er niets.
     const paginas = paginasUitPdf(pdf);

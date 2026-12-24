@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { CrmDialoog } from '@/components/crm/CrmDialoog';
 import type { Afzender } from '@/lib/ondertekenen/model';
+import { Kies } from '@/components/Kies';
 import { tekenApi } from './client';
 import { LinkVeld } from './LinkVeld';
 
@@ -117,13 +118,13 @@ export function VerstuurDialoog({
         {heeftInbox && (mailen || code) && (
           <label className="dc-veld">
             <span>Vanuit inbox</span>
-            <select className="ag-veld" value={mailboxId} onChange={(e) => setMailboxId(e.target.value)}>
+            <Kies className="ag-veld" value={mailboxId} onChange={(e) => setMailboxId(e.target.value)}>
               {afzenders.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label} ({a.email})
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
         )}
         {mailen && (

@@ -5,7 +5,9 @@ import { useEditorState, type Editor } from '@tiptap/react';
 import { KLEUREN, MATEN, veiligeUrl } from '@/lib/ondertekenen/doc';
 import { beeld, drieKolommen, kolom, kolommen, los, onderdeelLiggend, onderdeelStaand, p, voorblad } from '@/lib/ondertekenen/sjablonen/bouw';
 import { INVOEGBAAR } from '@/lib/ondertekenen/velden';
+import { Kies } from '@/components/Kies';
 import { voegBlokToe, voegHierToe } from './uitbreidingen';
+import { paginaStand, wisselPagina } from './vellen-plugin';
 
 // De werkbalk boven het papier: stijl, grootte, opmaak, uitlijnen, lijsten en Invoegen. Staat de
 // cursor in een tabel, kolommen of een genummerde kop, dan komt er een tweede rij bij.
@@ -22,7 +24,9 @@ const PAD: Record<string, string> = {
   uitspringen: 'M4 5h16M11 10h9M11 14h9M4 19h16M7 9.5 4 12l3 2.5',
   link: 'M9.5 14.5l5-5M11 6.5l1.2-1.2a4 4 0 0 1 5.7 5.7L16.6 12M13 17.5l-1.2 1.2A4 4 0 0 1 6.1 13L7.4 12',
   wis: 'M5 5h11M10.5 5 8 19M15 14l5 5M20 14l-5 5',
-  pijl: 'm7 10 5 5 5-5'
+  pijl: 'm7 10 5 5 5-5',
+  volgende: 'M6 3h12v6H6zM12 12v8M8.5 16.5 12 20l3.5-3.5',
+  vorige: 'M6 15h12v6H6zM12 12V4M8.5 7.5 12 4l3.5 3.5'
 };
 function Icoon({ naam }: { naam: string }) {
   return (
@@ -125,6 +129,7 @@ export function Werkbalk({ editor, meld }: { editor: Editor; meld: (t: string) =
         kaal: e.getAttributes('table').kaal === true,
         kolommen: e.isActive('kolommen'),
         kolomSoort: inKolom ? (e.getAttributes('kolom').soort as keyof typeof SOORTNAAM) : 'gewoon',
+        pagina: paginaStand(e.state),
         voorblad: e.isActive('voorblad'),
         heeftVoorblad: e.state.doc.firstChild?.type.name === 'voorblad'
       };
@@ -194,7 +199,7 @@ export function Werkbalk({ editor, meld }: { editor: Editor; meld: (t: string) =
     { label: 'Wat zien we, wat kan beter, wat levert het op', hint: 'De drie kolommen uit het sjabloon', doe: () => voegBlokToe(editor, drieKolommen()) },
     { label: 'Twee kolommen', hint: 'Tekst naast elkaar', doe: () => voegBlokToe(editor, kolommen(kolom('gewoon', p('')), kolom('gewoon', p('')))) },
     { label: 'Tabel', hint: 'Drie kolommen, drie rijen', doe: () => keten().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), uit: s.tabel || s.voorblad },
-    { label: 'Nieuwe pagina', hint: 'Wat volgt begint bovenaan een pagina', doe: () => voegBlokToe(editor, los('pagina')) },
+    { label: 'Nieuwe pagina', hint: 'Een pagina-einde onder dit blok (Ctrl+Enter)', doe: () => voegBlokToe(editor, los('pagina')) },
     { label: 'Inhoudsopgave', hint: 'Volgt de koppen vanzelf, met paginanummers in de PDF', doe: () => voegBlokToe(editor, los('inhoudsopgave')) },
     { label: 'Scheidingslijn', hint: 'Dunne lijn tussen twee delen', doe: () => voegHierToe(editor, los('horizontalRule')) },
     { label: 'Ondertekening', hint: 'De plek voor de handtekening van de klant', doe: () => voegBlokToe(editor, los('ondertekening')) },
@@ -218,15 +223,16 @@ export function Werkbalk({ editor, meld }: { editor: Editor; meld: (t: string) =
           </Knop>
         </div>
         <div className="de-groep">
-          <select className="de-keuze de-keuze-stijl" aria-label="Stijl" value={s.stijl} disabled={!s.stijl} onChange={(e) => zetStijl(e.target.value)}>
+          <Kies houdFocus className="de-keuze de-keuze-stijl" aria-label="Stijl" value={s.stijl} disabled={!s.stijl} onChange={(e) => zetStijl(e.target.value)}>
             {!s.stijl && <option value="">{s.voorblad ? 'Voorblad' : 'Blok'}</option>}
             {STIJLEN.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.label}
               </option>
             ))}
-          </select>
-          <select
+          </Kies>
+          <Kies
+            houdFocus
             className="de-keuze"
             aria-label="Lettergrootte"
             value={s.maat}
@@ -243,7 +249,7 @@ export function Werkbalk({ editor, meld }: { editor: Editor; meld: (t: string) =
                   {m === 10 ? 'Gewoon' : String(m).replace('.', ',')}
                 </option>
               ))}
-          </select>
+          </Kies>
         </div>
         <div className="de-groep">
           <Knop label="Vet (Ctrl+B)" aan={s.vet} doe={() => keten().toggleBold().run()}>
@@ -316,6 +322,17 @@ export function Werkbalk({ editor, meld }: { editor: Editor; meld: (t: string) =
           </Knop>
         </div>
         <div className="de-groep">
+          <button
+            type="button"
+            className="de-knop de-knop-tekst"
+            disabled={!s.pagina}
+            title={s.pagina === 'terug' ? 'Weer direct onder de tekst ervoor (Backspace vooraan de regel)' : 'Dit blok begint bovenaan de volgende pagina, ook in de PDF. Ctrl+Enter knipt op de plek van de cursor.'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => wisselPagina(editor)}
+          >
+            <Icoon naam={s.pagina === 'terug' ? 'vorige' : 'volgende'} />
+            {s.pagina === 'terug' ? 'Vorige pagina' : 'Volgende pagina'}
+          </button>
           <Menu label="Invoegen" klasse="de-knop-tekst" knop="Invoegen">
             {(sluit) =>
               blokken.map((b) => (
@@ -365,13 +382,13 @@ export function Werkbalk({ editor, meld }: { editor: Editor; meld: (t: string) =
             <>
               <label className="de-extra-label">
                 Kolom
-                <select className="de-keuze" value={s.kolomSoort} onChange={(e) => keten().updateAttributes('kolom', { soort: e.target.value }).run()}>
+                <Kies houdFocus className="de-keuze" value={s.kolomSoort} onChange={(e) => keten().updateAttributes('kolom', { soort: e.target.value }).run()}>
                   {Object.entries(SOORTNAAM).map(([k, l]) => (
                     <option key={k} value={k}>
                       {l}
                     </option>
                   ))}
-                </select>
+                </Kies>
               </label>
               <button type="button" className="de-tekstknop" onClick={kolomErbij}>
                 Kolom erbij

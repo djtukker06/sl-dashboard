@@ -604,9 +604,11 @@ team klaar onder **PDF downloaden**, met een bewijspagina (tijdstip, IP-adres, a
   met oranje, genummerde cirkels. Een document bewaart zichzelf als concept. Klantgegevens zijn
   *velden*: één keer invullen, overal goed. Tekst tussen `[haken]` is voorbeeldtekst; de editor
   telt wat er nog open staat.
-- **Echte A4-vellen.** De editor, de weergave en de ondertekenpagina verdelen de tekst over dezelfde
-  vellen als de PDF (`components/ondertekenen/vellen.ts`). Wijzig je de marges in `pdf-html.ts`, pas dan
-  de maten daar mee aan. Op een telefoon loopt de tekst gewoon door.
+- **Echte A4-vellen.** De editor verdeelt de tekst over vellen (`components/ondertekenen/vellen.ts`) en
+  bewaart die indeling bij het document (`lib/ondertekenen/indeling.ts`). De PDF en de ondertekenpagina
+  bouwen precies die vellen op, dus iets staat nooit op een andere pagina dan in de editor. Een document
+  van vóór de indeling, of laatst bewerkt op een telefoon, deelt de PDF zelf in. *Volgende pagina* in de
+  werkbalk (of Ctrl+Enter) zet iets op een nieuw vel; Backspace vooraan haalt dat weer weg.
 - **Ook in Bestanden.** *Nieuw document* in een map (of bij een klant of project) opent dezelfde editor.
   De tekst wordt tijdens het typen bewaard; de PDF in Drive volgt na 15 seconden rust en bij het sluiten
   (`lib/ondertekenen/in-bestanden.ts`, migratie 0054). Zo'n document staat pas in de lijst van E-sign als

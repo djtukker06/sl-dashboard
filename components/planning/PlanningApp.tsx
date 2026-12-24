@@ -38,6 +38,7 @@ import { ModuleKop } from '@/components/shell/ModuleKop';
 import type { MenuRegel } from '@/components/shell/ContextMenu';
 import { useTaakDialoog, useTaakGebeurtenis } from '@/components/taken/TakenProvider';
 import { useTeam } from '@/components/team/TeamProvider';
+import { Kies } from '@/components/Kies';
 import { Koppelen, NieuweStrook, type StrookKeuze, type StrookStart } from './Dialogen';
 import { RegelPaneel, StrookPaneel, WeekPaneel } from './Paneel';
 import { Tijdlijn } from './Tijdlijn';
@@ -658,14 +659,14 @@ export function PlanningApp({ start, vandaag, openProject, openStrook }: { start
     </div>
   );
   const klantKeuze = (
-    <select className="ag-veld pl-klant" aria-label="Filter op klant" value={klant} onChange={(e) => setKlant(e.target.value)}>
+    <Kies className="ag-veld pl-klant" aria-label="Filter op klant" value={klant} onChange={(e) => setKlant(e.target.value)}>
       <option value="">Alle klanten</option>
       {klantOpties.map(([id, naam]) => (
         <option key={id} value={id}>
           {naam}
         </option>
       ))}
-    </select>
+    </Kies>
   );
 
   return (

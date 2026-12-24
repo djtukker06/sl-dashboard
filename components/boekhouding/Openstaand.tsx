@@ -8,6 +8,7 @@ import { korteDatum, type Datum } from '@/lib/boekhouding/kern/periode';
 import type { KoppelBron } from '@/lib/boekhouding/kern/bronnen';
 import type { Ouderdom, OuderdomTotaal } from '@/lib/boekhouding/kern/afletteren';
 import { bkApi } from '@/lib/boekhouding/client';
+import { Kies } from '@/components/Kies';
 
 export interface OpenRij {
   bron: KoppelBron;
@@ -66,13 +67,13 @@ function BetaaldBoeken({ r, vandaag, rekeningen, bezig, onBoek }: { r: OpenRij; 
       {rekeningen.length > 1 && (
         <label className="bh-veld">
           <span className="bh-label">Rekening</span>
-          <select className="ag-veld" value={rekeningId} onChange={(e) => setRekeningId(e.target.value)}>
+          <Kies className="ag-veld" value={rekeningId} onChange={(e) => setRekeningId(e.target.value)}>
             {rekeningen.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.naam}
               </option>
             ))}
-          </select>
+          </Kies>
         </label>
       )}
       <button type="button" className="db-knop db-knop-primair" disabled={bezig !== null || !datum} onClick={() => onBoek(r, { datum, rekeningId })}>

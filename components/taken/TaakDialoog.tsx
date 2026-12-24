@@ -10,6 +10,7 @@ import { KlantKiezer } from '@/components/agenda/KlantKiezer';
 import { useToast } from '@/components/agenda/Toast';
 import { Persoon } from '@/components/team/Persoon';
 import { useTeam } from '@/components/team/TeamProvider';
+import { Kies } from '@/components/Kies';
 import { ProjectKiezer, type ProjectKeuze } from './ProjectKiezer';
 import { SubtakenLijst, type SubtaakRegel } from './SubtakenLijst';
 import type { TaakGebeurtenis } from './TakenProvider';
@@ -707,13 +708,13 @@ function TaakFormulier({
                 onChange={(e) => setTijd(e.target.value)}
               />
               {datum && tijd && (
-                <select className="ag-veld" aria-label="Duur" value={duur} onChange={(e) => setDuur(e.target.value)}>
+                <Kies className="ag-veld" aria-label="Duur" value={duur} onChange={(e) => setDuur(e.target.value)}>
                   {(DUREN.some(([w]) => w === duur) ? DUREN : [...DUREN, [duur, `${duur} min`] as [string, string]]).map(([w, l]) => (
                     <option key={w} value={w}>
                       {l}
                     </option>
                   ))}
-                </select>
+                </Kies>
               )}
             </div>
             <div className="tk-snel" role="group" aria-label="Snelkeuze deadline">

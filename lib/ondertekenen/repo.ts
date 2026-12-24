@@ -7,8 +7,9 @@ import { MailFout } from '@/lib/mail/fout';
 import { zichtbareMailboxen } from '@/lib/mail/mailboxen';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
 import { beeldenVoorPdf } from './beelden';
-import { beeldenIn, heeftOndertekening, leesDoc, openPlekken, zonderLegeBeelden } from './doc';
+import { beeldenIn, heeftOndertekening, leesDoc, openPlekken } from './doc';
 import { TekenFout } from './fout';
+import { leesIndeling, zonderLegeBeelden } from './indeling';
 import { dbFout, inhoudHash, leg, openPdf, TABEL, vereisSleutels, type DocRij, type ToegangRij } from './gegevens';
 import { leesVelden, schoneRegel } from './kern';
 import { sleutelsOfNull } from './kluis';
@@ -21,6 +22,7 @@ import {
   type DocumentRegel,
   type Gebeurtenis,
   type Handtekening,
+  type Indeling,
   type Inhoud,
   type KlantKeuze,
   type Opzet,
@@ -96,13 +98,13 @@ export function leesOpzet(ruw: { titel?: unknown; koptekst?: unknown; doc?: unkn
   return opzet;
 }
 
-function metWaarden(opzet: Opzet, velden: Waarden): Inhoud {
+function metWaarden(opzet: Opzet & { indeling?: Indeling }, velden: Waarden): Inhoud {
   const waarden: Waarden = {};
   for (const id of new Set([...gebruikteVelden(opzet.doc, opzet.koptekst), 'bedrijfsnaam'])) {
     const w = veldWaarde(id, velden);
     if (w) waarden[id] = w;
   }
-  return { versie: 2, titel: opzet.titel, koptekst: opzet.koptekst, doc: opzet.doc, waarden };
+  return { versie: 2, titel: opzet.titel, koptekst: opzet.koptekst, doc: opzet.doc, waarden, ...(opzet.indeling ? { indeling: opzet.indeling } : {}) };
 }
 
 /** Wat er nog moet gebeuren voor een concept verstuurd kan worden. */
@@ -171,6 +173,8 @@ export interface ConceptInvoer {
   koptekst?: unknown;
   doc?: unknown;
   velden?: unknown;
+  /** De pagina's zoals de editor ze laat zien; de PDF neemt ze over. */
+  indeling?: unknown;
   klantId?: string | null;
   /** De versie die de browser bewerkte; verschilt die, dan was een collega eerder. */
   updatedAt?: unknown;
@@ -180,9 +184,10 @@ function leesConcept(invoer: ConceptInvoer) {
   const opzet = leesOpzet(invoer);
   const { waarden, fouten } = leesVelden(VELDEN, invoer.velden, false);
   if (Object.keys(fouten).length) throw new TekenFout(400, 'Controleer de gemarkeerde velden.', 'velden', fouten);
+  const indeling = leesIndeling(invoer.indeling, opzet.doc);
   return {
     velden: waarden,
-    inhoud: { versie: 2, ...opzet, waarden: {} } satisfies Inhoud,
+    inhoud: { versie: 2, ...opzet, waarden: {}, ...(indeling ? { indeling } : {}) } satisfies Inhoud,
     titel: [opzet.titel, waarden.bedrijfsnaam].filter(Boolean).join(' · ').slice(0, 200),
     ontvanger_naam: waarden.contactpersoon ?? '',
     ontvanger_email: waarden.email ?? ''
@@ -311,7 +316,9 @@ export async function verstuurDocument(lid: Teamlid, id: string, o: VerstuurInvo
 
   const token = nieuwToken();
   const url = ondertekenUrl(token);
-  const inhoud = metWaarden({ ...d.inhoud, doc: zonderLegeBeelden(d.inhoud.doc) }, waarden);
+  // Lege screenshotvakken hoort de ontvanger nooit te zien; de pagina's blijven zoals ze waren.
+  const schoon = zonderLegeBeelden(d.inhoud.doc, d.inhoud.indeling ?? null);
+  const inhoud = metWaarden({ ...d.inhoud, doc: schoon.doc, indeling: schoon.indeling ?? undefined }, waarden);
   const verlooptOp = eindeVanDag(new Date(), o.dagen);
   const sb = db(lid);
   // Zijn alle afbeeldingen er, en samen niet te groot? Beter nu dan bij het ondertekenen.

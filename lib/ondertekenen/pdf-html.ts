@@ -1,4 +1,5 @@
 import { BEELDMERK, VOORBLAD } from './beeldmerk';
+import { VEL } from './indeling';
 import { koptekstVan } from './kern';
 import type { Bewijs, Handtekening, Inhoud } from './model';
 import { momentDatum, momentTekst } from './tekst';
@@ -32,8 +33,9 @@ export function cssTekst(t: string): string {
   return `"${t.replace(/[^\p{L}\p{N} ]/gu, (c) => `\\${c.codePointAt(0)!.toString(16)} `)}"`;
 }
 
-const css = (koptekst: string, voet: string) => `
-@page { size: A4; margin: 27mm 22mm 21mm;
+const css = (koptekst: string, voet: string, vellen: boolean) => `
+${vellen ? '@page { size: A4; margin: 0; }' : ''}
+@page ${vellen ? 'bewijs' : ''} { size: A4; margin: 27mm 22mm 21mm;
   @top-left { content: image-set(url("${BEELDMERK}") 8.4x); width: 14mm; vertical-align: bottom; padding-bottom: 2.4mm; border-bottom: .5pt solid #e2dfd8; margin-bottom: 8mm; }
   @top-right { content: ${cssTekst(koptekst)}; width: 152mm; text-align: right; vertical-align: bottom; padding-bottom: 2.8mm; border-bottom: .5pt solid #e2dfd8; margin-bottom: 8mm; font: 400 7.5pt 'Manrope'; color: #8c8981; }
   @bottom-left { content: ${cssTekst(voet)}; font: 400 7.5pt 'Manrope'; color: #8c8981; }
@@ -45,7 +47,11 @@ html, body { margin: 0; padding: 0; background: #fff; }
 .ok-vb { page: voorblad; height: 297mm; min-height: 0; margin: 0; background-image: url("${VOORBLAD}"); break-after: page; overflow: hidden; }
 .ok-pagina { margin: 0; border: 0; break-after: page; }
 .ok-vb + .ok-pagina { break-after: auto; }
-.bw { break-before: page; font-family: 'Manrope'; font-size: 9.4pt; line-height: 1.55; color: #1f1f1f; }
+.ok-bladen { --rand: ${VEL.zij}px; }
+.ok-vel { break-after: page; break-inside: avoid; }
+.ok-vel:last-child { break-after: auto; }
+.ok-bladen .ok-vb { page: auto; break-after: auto; }
+.bw { ${vellen ? 'page: bewijs;' : ''} break-before: page; font-family: 'Manrope'; font-size: 9.4pt; line-height: 1.55; color: #1f1f1f; }
 .bw h1 { margin: 0; font-size: 19pt; line-height: 1.2; font-weight: 700; letter-spacing: -.022em; color: #1f1f1f; }
 .bw p { margin: .7em 0 0; max-width: 62ch; color: #55534e; }
 .bw h2 { margin: 2.1em 0 .4em; font-size: 10.8pt; font-weight: 700; color: #1f1f1f; break-after: avoid; }
@@ -102,13 +108,15 @@ function bewijsHtml(titel: string, i: Getekend): string {
 export function pdfHtml(i: PdfInvoer): string {
   const g = i.getekend;
   const voet = g ? `Studio Levant · Document-ID ${g.documentId}` : 'Studio Levant';
+  const koptekst = koptekstVan(i.inhoud);
   return (
     `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${esc(i.inhoud.titel)}</title>` +
-    `<style>${i.letters}${DOCUMENT_CSS}${css(koptekstVan(i.inhoud), voet)}</style></head><body>` +
+    `<style>${i.letters}${DOCUMENT_CSS}${css(koptekst, voet, Boolean(i.inhoud.indeling))}</style></head><body>` +
     documentHtml(i.inhoud, {
       beeld: (naam) => i.beelden.get(naam) ?? '',
       concept: i.concept,
       paginas: i.paginas,
+      vel: { koptekst, voet, beeldmerk: BEELDMERK },
       ondertekening: g && {
         naam: g.bewijs.naam,
         bedrijfsnaam: g.bewijs.bedrijfsnaam,

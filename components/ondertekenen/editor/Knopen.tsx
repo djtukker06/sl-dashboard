@@ -26,14 +26,14 @@ export function VeldKnoop({ node, selected }: ReactNodeViewProps) {
 
 /** De inhoudsopgave, altijd gelijk aan de koppen in de tekst. */
 export function OpgaveKnoop({ editor, selected }: ReactNodeViewProps) {
-  const { waarde } = useOmgeving();
+  const { waarde, paginas } = useOmgeving();
   const regels = useEditorState({
     editor,
     selector: ({ editor: e }) => hoofdkoppen(e.getJSON() as Knoop, (k) => (k.type === 'text' ? (k.text ?? '') : k.type === 'veld' ? `{${k.attrs?.id}}` : ' ')).opgave
   });
   const vul = (t: string) => t.replace(/\{([a-z]+)\}/g, (_h, id: string) => waarde(id) || veldLabel(id));
   return (
-    <NodeViewWrapper className={`ok-opgave${selected ? ' de-gekozen' : ''}`} contentEditable={false} title="Volgt vanzelf de koppen (Kop 1). De paginanummers staan in de PDF.">
+    <NodeViewWrapper className={`ok-opgave${selected ? ' de-gekozen' : ''}`} contentEditable={false} title="Volgt vanzelf de koppen (Kop 1).">
       {regels.length === 0 ? (
         <p className="ok-st-klein">Hier komt de inhoudsopgave, zodra er hierna een Kop 1 staat.</p>
       ) : (
@@ -41,6 +41,8 @@ export function OpgaveKnoop({ editor, selected }: ReactNodeViewProps) {
           <a key={r.id}>
             <span className="ok-opgave-nr">{r.nummer ?? ''}</span>
             <span>{vul(r.tekst) || 'Kop zonder tekst'}</span>
+            {/* kop-1 is de eerste hoofdkop van het document. */}
+            <span className="ok-opgave-pg">{paginas[Number(r.id.slice(4)) - 1] ?? ''}</span>
           </a>
         ))
       )}

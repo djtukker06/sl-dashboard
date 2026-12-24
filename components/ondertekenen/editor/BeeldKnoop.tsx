@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import type { Markering } from '@/lib/ondertekenen/model';
+import { Kies } from '@/components/Kies';
 import { beeldUrl, uploadBeeld } from './beeld-upload';
 import { useOmgeving } from './waarden';
 
@@ -98,7 +99,7 @@ export function BeeldKnoop({ node, selected, updateAttributes, deleteNode, edito
         </button>
         <label>
           Breedte
-          <select value={a.breedte} onChange={(e) => updateAttributes({ breedte: Number(e.target.value) })}>
+          <Kies houdFocus aria-label="Breedte" value={a.breedte} onChange={(e) => updateAttributes({ breedte: Number(e.target.value) })}>
             {[...new Set([40, 50, 60, 75, 100, a.breedte])]
               .sort((x, y) => x - y)
               .map((b) => (
@@ -106,7 +107,7 @@ export function BeeldKnoop({ node, selected, updateAttributes, deleteNode, edito
                   {b}%
                 </option>
               ))}
-          </select>
+          </Kies>
         </label>
         <button type="button" disabled={bezig} onClick={() => kiezer.current?.click()}>
           {bezig ? 'Uploaden…' : 'Vervangen'}

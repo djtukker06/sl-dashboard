@@ -26,6 +26,7 @@ import {
   type UitgaveBestand,
   type UitgaveInvoer
 } from '@/lib/uitgaven/model';
+import { Kies } from '@/components/Kies';
 import { LeverancierVeld } from './LeverancierVeld';
 import { UgIcoon } from './Iconen';
 import { uploadNaam } from './RecenteBonnetjes';
@@ -763,7 +764,7 @@ export function UitgavePaneel({
                   </label>
                   <label className={`ag-label${isAi('btwTarief')}`} title={ai.has('btwTarief') ? aiTitel : undefined}>
                     Btw-tarief
-                    <select
+                    <Kies
                       className="ag-veld"
                       value={f.btwTarief}
                       onChange={(e) => {
@@ -777,7 +778,7 @@ export function UitgavePaneel({
                           {t.label}
                         </option>
                       ))}
-                    </select>
+                    </Kies>
                   </label>
                 </div>
 
@@ -813,25 +814,25 @@ export function UitgavePaneel({
                 <div className="ag-velden-2">
                   <label className={`ag-label${isAi('categorie')}`} title={ai.has('categorie') ? aiTitel : undefined}>
                     Categorie
-                    <select className="ag-veld" value={f.categorie} onChange={(e) => zet('categorie', e.target.value)}>
+                    <Kies className="ag-veld" value={f.categorie} onChange={(e) => zet('categorie', e.target.value)}>
                       <option value="">—</option>
                       {CATEGORIEEN.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.label}
                         </option>
                       ))}
-                    </select>
+                    </Kies>
                   </label>
                   <label className={`ag-label${isAi('betaaldVia')}`} title={ai.has('betaaldVia') ? aiTitel : undefined}>
                     Betaald met
-                    <select className="ag-veld" value={f.betaaldVia} onChange={(e) => zet('betaaldVia', e.target.value)}>
+                    <Kies className="ag-veld" value={f.betaaldVia} onChange={(e) => zet('betaaldVia', e.target.value)}>
                       <option value="">—</option>
                       {BETAALWIJZEN.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.label}
                         </option>
                       ))}
-                    </select>
+                    </Kies>
                   </label>
                 </div>
 

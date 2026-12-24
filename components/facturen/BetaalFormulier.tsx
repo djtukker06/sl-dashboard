@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { bkApi, BkApiFout } from '@/lib/boekhouding/client';
 import { formatCenten, type Centen } from '@/lib/boekhouding/kern/geld';
 import type { Datum } from '@/lib/boekhouding/kern/periode';
+import { Kies } from '@/components/Kies';
 
 export type BankKeuze = { id: string; naam: string; standaard: boolean };
 
@@ -69,13 +70,13 @@ export function BetaalFormulier({
         {rekeningen.length > 1 && (
           <label className="bh-veld">
             <span className="bh-label">Rekening</span>
-            <select className="ag-veld" value={rekeningId} onChange={(e) => setRekeningId(e.target.value)}>
+            <Kies className="ag-veld" value={rekeningId} onChange={(e) => setRekeningId(e.target.value)}>
               {rekeningen.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.naam}
                 </option>
               ))}
-            </select>
+            </Kies>
           </label>
         )}
       </div>
